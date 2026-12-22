@@ -61,7 +61,9 @@ def websocket_rooms(
     entities = er.async_get(hass)
     rooms = []
     for entry in hass.config_entries.async_entries(DOMAIN):
-        device = devices.async_get_device(identifiers={(DOMAIN, entry.entry_id)})
+        device = next(
+            iter(dr.async_entries_for_config_entry(devices, entry.entry_id)), None
+        )
         if device is None:
             continue
         rooms.append(
