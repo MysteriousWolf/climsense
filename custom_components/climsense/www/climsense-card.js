@@ -13,6 +13,7 @@ const WARMTH = {
 };
 const HOUR = 3600;
 const AIR_LABELS = {
+  humidity: "Humidity",
   co2: "CO₂",
   rating: "Air quality",
   pm25: "PM2.5",
@@ -28,6 +29,14 @@ const AIR_LABELS = {
 // From which value it is high, and from which it is very high. CO2: German
 // Environment Agency. Particles: moderate and poor in the European Air Quality Index.
 const AIR_LIMITS = { co2: [1000, 2000], pm25: [15, 50], pm10: [45, 120] };
+const UNIT_IS_ENOUGH = { humidity: 1, co2: 1, pm25: 1 };
+const NUMBER_LOCALES = {
+  comma_decimal: "en-US",
+  decimal_comma: "de",
+  space_comma: "fr",
+  quote_decimal: "de-CH",
+  none: "en-US",
+};
 const RATINGS = { moderate: "high", poor: "bad", very_poor: "bad", extremely_poor: "bad" };
 
 /** Return "high" or "bad" for a value that deserves a warning. */
@@ -48,15 +57,16 @@ const STYLE = `
   }
   ha-card { height: 100%; box-sizing: border-box; overflow: hidden; padding: 12px 16px; container-type: inline-size; }
   h2 { margin: 0 0 12px; font-size: var(--ha-font-size-l, 16px); font-weight: 500; }
-  .room + .room { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--divider-color, #8883); }
-  .head { display: flex; align-items: center; gap: 12px; }
+  .room { display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 12px; align-items: center; }
+  .room > :first-child { align-self: start; }
+  .room + .room { margin-top: 18px; }
   button {
     font: inherit; color: inherit; background: none; border: 0; padding: 0;
-    cursor: pointer; text-align: start; border-radius: 8px;
+    cursor: pointer; text-align: start; border-radius: 4px; white-space: nowrap;
   }
   button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
   .badge {
-    flex: none; width: 36px; height: 36px; border-radius: 50%;
+    width: 36px; height: 36px; border-radius: 50%;
     display: grid; place-items: center; position: relative;
     color: var(--secondary-text-color); --mdc-icon-size: 22px;
   }
@@ -67,41 +77,35 @@ const STYLE = `
   .open { color: var(--open); }
   .heat { color: var(--heat); }
   .sun { color: var(--sun); }
-  .main { flex: 1; min-width: 0; }
-  .name, .state { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .name { font-weight: 500; line-height: 20px; }
-  .state { font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
-  .state ha-icon { --mdc-icon-size: 14px; vertical-align: middle; margin-top: -2px; }
-  .readings { display: flex; align-items: baseline; gap: 10px; font-size: 12px; white-space: nowrap;
-    color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
-  .readings .temperature { font-size: 18px; color: var(--primary-text-color); }
-  @container (max-width: 400px) {
-    .readings { flex-direction: column-reverse; align-items: flex-end; gap: 0; line-height: 16px; }
-    .readings .temperature { line-height: 20px; }
-  }
-  .air {
-    display: flex; flex-wrap: wrap; gap: 0 14px; margin: 2px 0 4px 48px;
-    font-size: 12px; line-height: 18px; color: var(--secondary-text-color);
-    font-variant-numeric: tabular-nums;
-  }
-  .air button { white-space: nowrap; }
-  .air b { font-weight: 500; color: var(--primary-text-color); }
-  .air ha-icon { --mdc-icon-size: 14px; vertical-align: middle; margin-top: -2px; }
   .high { color: var(--high); }
   .bad { color: var(--bad); }
-  .lane { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 0; }
-  .room .lane:first-of-type { margin-top: 6px; }
-  .lane ha-icon { flex: none; --mdc-icon-size: 14px; color: var(--secondary-text-color); }
-  .track { flex: 1; height: 10px; position: relative; border-radius: 4px; overflow: hidden; }
-  .track::before {
-    content: ""; position: absolute; inset: 0; background: var(--primary-text-color); opacity: 0.08;
+  .line { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 16px; }
+  .title { flex-wrap: nowrap; align-items: baseline; font-size: 15px; line-height: 20px; font-weight: 500; }
+  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .details { font-size: 12px; line-height: 17px; color: var(--secondary-text-color); }
+  .details ha-icon { --mdc-icon-size: 14px; vertical-align: middle; margin-top: -2px; }
+  .title, .numbers { font-variant-numeric: tabular-nums; }
+  .numbers { display: flex; flex-wrap: wrap; column-gap: 12px; }
+  .alert { color: var(--primary-text-color); font-weight: 500; }
+  .bar {
+    grid-column: 1 / -1; display: block; width: 100%; height: 18px; margin-top: 8px;
+    position: relative; border-radius: 5px; overflow: hidden;
   }
-  .span { position: absolute; top: 0; bottom: 0; min-width: 2px; background: currentColor; border-radius: 2px; }
+  .bar::before {
+    content: ""; position: absolute; inset: 0; background: var(--primary-text-color); opacity: 0.07;
+  }
+  .span {
+    position: absolute; top: 0; bottom: 0; min-width: 2px; background: currentColor;
+    display: grid; place-items: center; overflow: hidden; --mdc-icon-size: 13px;
+  }
+  /* Heating is normal, an open window is what should catch the eye */
+  .span.heat { background: color-mix(in srgb, var(--heat) 75%, var(--card-background-color, #fff)); }
+  .span ha-icon { color: #fff; }
   .gap {
     position: absolute; top: 0; bottom: 0; opacity: 0.3;
     background: repeating-linear-gradient(135deg, var(--secondary-text-color) 0 1px, transparent 1px 5px);
   }
-  .axis { position: relative; height: 14px; margin: 2px 0 0 22px; font-size: 11px;
+  .axis { position: relative; height: 14px; margin-top: 4px; font-size: 11px;
     color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   .message { color: var(--secondary-text-color); }
@@ -255,13 +259,13 @@ class ClimsenseCard extends HTMLElement {
     this._render();
   }
 
-  _lanes(room) {
+  _tracked(room) {
     const { opening, heating, warming } = room.entities;
     return [opening, heating ?? warming].filter((id) => id && this._hass.states[id]);
   }
 
   async _subscribe() {
-    const ids = this._config.timeline ? this._visibleRooms().flatMap((r) => this._lanes(r)) : [];
+    const ids = this._config.timeline ? this._visibleRooms().flatMap((r) => this._tracked(r)) : [];
     const key = JSON.stringify([ids, this._config.hours]);
     if (!this.isConnected || key === this._streamKey) return;
     this._unsubscribe();
@@ -360,65 +364,164 @@ class ClimsenseCard extends HTMLElement {
     return ICONS[kind] ?? ICONS.window;
   }
 
-  _room(room) {
-    const { states } = this._hass;
-    const format = (state) => this._hass.formatEntityState(state);
-    const openingId = room.entities.opening;
-    const opening = states[openingId];
-    const warmth = states[room.entities.heating ?? room.entities.warming];
-    const isOpen = opening?.state === "on";
-    const [warmClass, warmIcon] = WARMTH[warmth?.state] ?? [];
+  /** Round, as a glance needs no hundredths. The dialog shows the exact value. */
+  _number(state, digits = 0) {
+    const value = Number(state.state);
+    if (Number.isNaN(value)) return this._hass.formatEntityState(state);
+    const { language, number_format: format } = this._hass.locale ?? {};
+    const text = value.toLocaleString(NUMBER_LOCALES[format] ?? language, {
+      maximumFractionDigits: digits,
+      minimumFractionDigits: digits,
+      useGrouping: false,
+    });
+    return `${text} ${state.attributes.unit_of_measurement ?? ""}`.trim();
+  }
 
-    const status = el("span", { className: "state" }, opening ? format(opening) : "–");
-    const since = Date.parse(opening?.attributes.opened_at);
-    if (isOpen && since) status.append(` · ${this._time(since / 1000)}`);
-    const air = this._config.air
-      ? Object.entries(room.air).filter(([, id]) => states[id] && !missing(states[id].state))
-      : [];
-    if (warmClass) {
-      const mark = icon(warmIcon);
-      mark.className = warmClass;
-      status.append(" · ", mark, ` ${format(warmth)}`);
-    }
-    const headContent = [
-      el("span", { className: `badge ${isOpen ? "open" : ""}` }, icon(this._kind(openingId)[+isOpen])),
-      el("span", { className: "main" }, el("span", { className: "name", textContent: room.name }), status),
-    ];
-    const head = opening
-      ? this._button(openingId, "head", { className: "head main" }, ...headContent)
-      : el("div", { className: "head main" }, ...headContent);
-
-    const readings = el("div", { className: "readings" });
-    if (this._config.readings) {
-      for (const key of ["humidity", "temperature"]) {
-        const state = states[room.sensors[key]];
-        if (!state || missing(state.state)) continue;
-        readings.append(this._button(room.sensors[key], "reading", { className: key }, format(state)));
-      }
-    }
-    return el(
-      "div",
-      { className: "room" },
-      el("div", { className: "head" }, head, readings),
-      air.length
-        ? el("div", { className: "air" }, ...air.map(([kind, id]) => this._air(kind, id, airLevel(kind, states[id].state))))
-        : null,
-      ...(this._config.timeline ? this._lanes(room).map((id) => this._lane(room, id)) : []),
+  _reading(kind, entityId) {
+    const state = this._hass.states[entityId];
+    const level = airLevel(kind, state.state);
+    const mark = level && Object.assign(icon("mdi:alert"), { className: level });
+    const isRating = kind === "rating";
+    const value = isRating ? this._hass.formatEntityState(state) : this._number(state);
+    // Units tell most values apart, the others need their name
+    const named = isRating || !(kind in UNIT_IS_ENOUGH);
+    const label = AIR_LABELS[kind] ?? state.attributes.friendly_name ?? "";
+    return this._button(
+      entityId,
+      "reading",
+      {
+        className: level ? "alert" : "",
+        title: label,
+        "aria-label": `${label}: ${value}${level ? " (warning)" : ""}`,
+      },
+      ...(mark ? [mark, " "] : []),
+      named ? `${isRating ? "Air" : label} ${isRating ? value.toLowerCase() : value}` : value,
     );
   }
 
-  _air(kind, entityId, level) {
-    const value = this._hass.formatEntityState(this._hass.states[entityId]);
-    const label = AIR_LABELS[kind];
-    const mark = level && Object.assign(icon("mdi:alert"), { className: level });
-    return this._button(
-      entityId,
-      "air",
-      { "aria-label": `${label}: ${value}${level ? " (warning)" : ""}` },
-      ...(mark ? [mark, " "] : []),
-      `${label} `,
-      el("b", {}, value),
+  _room(room) {
+    const { states } = this._hass;
+    const shown = (id) => id && states[id] && !missing(states[id].state);
+    const openingId = room.entities.opening;
+    const opening = states[openingId];
+    const warmthId = room.entities.heating ?? room.entities.warming;
+    const warmth = states[warmthId];
+    const isOpen = opening?.state === "on";
+    const [warmClass, warmIcon] = WARMTH[warmth?.state] ?? [];
+
+    // Words on the left, numbers on the right
+    const words = [];
+    if (opening) {
+      const since = isOpen && Date.parse(opening.attributes.opened_at);
+      const text = this._hass.formatEntityState(opening) + (since ? ` ${this._time(since / 1000)}` : "");
+      words.push(this._button(openingId, "opening", {}, text));
+    }
+    if (warmClass) {
+      const mark = Object.assign(icon(warmIcon), { className: warmClass });
+      words.push(this._button(warmthId, "warmth", {}, mark, ` ${this._hass.formatEntityState(warmth)}`));
+    }
+    const air = this._config.air ? room.air : {};
+    // The rating only adds something while no single value explains it
+    const explained = Object.entries(air).some(
+      ([kind, id]) => kind !== "rating" && shown(id) && airLevel(kind, states[id].state),
     );
+    if (shown(air.rating) && !explained) words.push(this._reading("rating", air.rating));
+    const numbers = [
+      ...(this._config.readings ? [["humidity", room.sensors.humidity]] : []),
+      ...Object.entries(air).filter(([kind]) => kind !== "rating"),
+    ].filter(([, id]) => shown(id));
+    const temperature = room.sensors.temperature;
+
+    const badge = el("span", { className: `badge ${isOpen ? "open" : ""}` }, icon(this._kind(openingId)[+isOpen]));
+    return el(
+      "div",
+      { className: "room" },
+      opening ? this._button(openingId, "badge", { "aria-label": room.name }, badge) : badge,
+      el(
+        "div",
+        {},
+        el(
+          "div",
+          { className: "line title" },
+          el("span", { className: "name", textContent: room.name }),
+          this._config.readings && shown(temperature)
+            ? this._button(temperature, "temperature", {}, this._number(states[temperature], 1))
+            : null,
+        ),
+        el(
+          "div",
+          { className: "line details" },
+          el("span", {}, ...words.flatMap((word, index) => (index ? [" · ", word] : [word]))),
+          el("span", { className: "numbers" }, ...numbers.map(([kind, id]) => this._reading(kind, id))),
+        ),
+      ),
+      this._config.timeline && opening ? this._bar(room, openingId, warmthId) : null,
+    );
+  }
+
+  /** One bar for both: heating or warming, with open windows on top. */
+  _bar(room, openingId, warmthId) {
+    const end = Date.now() / 1000;
+    const length = this._config.hours * HOUR;
+    const start = end - length;
+    const read = (id) =>
+      id ? toSpans(this._history.get(id) ?? [], start, end).map((span) => [...span, id]) : [];
+    const opening = read(openingId);
+    const active = [
+      ...read(warmthId).filter(([, , state]) => WARMTH[state]),
+      ...opening.filter(([, , state]) => state === "on"),
+    ];
+    const bar = this._button(openingId, "bar", {
+      className: "bar",
+      "aria-label": `${room.name}: ${this._config.hours} h`,
+    });
+    const place = ([from, to]) => ({
+      left: `${((from - start) / length) * 100}%`,
+      width: `${((to - from) / length) * 100}%`,
+    });
+    for (const span of opening.filter(([from, to, state]) => missing(state) && to - from > 300)) {
+      bar.append(el("span", { className: "gap", style: place(span) }));
+    }
+    for (const span of active) {
+      const [from, to, state, id] = span;
+      const [color, name] = id === openingId ? ["open", this._kind(id)[1]] : WARMTH[state];
+      // Name the longer ones, so that the colors explain themselves
+      const label = (to - from) / length > 0.06 ? icon(name) : null;
+      bar.append(el("span", { className: `span ${color}`, style: place(span) }, label));
+    }
+    const find = (event) => {
+      const box = bar.getBoundingClientRect();
+      const time = start + ((event.clientX - box.left) / box.width) * length;
+      // Short spans are hard to hit, so accept a few pixels around them
+      const slack = (4 / box.width) * length;
+      return active.findLast(([from, to]) => time >= from - slack && time <= to + slack);
+    };
+    bar.addEventListener("pointermove", (event) => {
+      const span = find(event);
+      if (!span) {
+        this._tip.hidden = true;
+        return;
+      }
+      const [from, to, state, id] = span;
+      const until = end - to < 1 ? "" : this._time(to);
+      const text = `${this._hass.formatEntityState(this._hass.states[id], state)} · ${this._time(from)}–${until}`;
+      this._showTip(event, bar.getBoundingClientRect(), text);
+    });
+    bar.addEventListener("pointerleave", () => {
+      this._tip.hidden = true;
+    });
+    // Open the dialog of what was selected, before the default of the button
+    bar.addEventListener(
+      "click",
+      (event) => {
+        const span = event.detail ? find(event) : undefined;
+        if (!span) return;
+        event.stopImmediatePropagation();
+        this._moreInfo(span[3]);
+      },
+      { capture: true },
+    );
+    return bar;
   }
 
   _showTip(event, box, text) {
@@ -427,54 +530,6 @@ class ClimsenseCard extends HTMLElement {
     const half = this._tip.offsetWidth / 2 + 4;
     this._tip.style.left = `${Math.min(Math.max(event.clientX, half), innerWidth - half)}px`;
     this._tip.style.top = `${box.top - 6}px`;
-  }
-
-  _lane(room, entityId) {
-    const isOpening = entityId === room.entities.opening;
-    const end = Date.now() / 1000;
-    const length = this._config.hours * HOUR;
-    const start = end - length;
-    const state = this._hass.states[entityId];
-    const spans = toSpans(this._history.get(entityId) ?? [], start, end);
-    const track = el("span", { className: "track" });
-    for (const [from, to, value] of spans) {
-      const color = isOpening ? value === "on" && "open" : WARMTH[value]?.[0];
-      if (!color && !missing(value)) continue;
-      track.append(
-        el("span", {
-          className: color ? `span ${color}` : "gap",
-          style: { left: `${((from - start) / length) * 100}%`, width: `${((to - from) / length) * 100}%` },
-        }),
-      );
-    }
-    const name = state.attributes.friendly_name ?? entityId;
-    const lane = this._button(
-      entityId,
-      "lane",
-      { className: "lane", "aria-label": `${name}: ${this._hass.formatEntityState(state)}` },
-      icon(isOpening ? this._kind(entityId)[0] : room.entities.heating ? "mdi:radiator" : "mdi:sun-thermometer-outline"),
-      track,
-    );
-    lane.addEventListener("pointermove", (event) => {
-      const box = track.getBoundingClientRect();
-      const time = start + ((event.clientX - box.left) / box.width) * length;
-      // Short spans are hard to hit, so accept a few pixels around them
-      const slack = (4 / box.width) * length;
-      const hit = (span) => time >= span[0] - slack && time <= span[1] + slack;
-      const quiet = (span) => span[2] === "off" || span[2] === "idle";
-      const span = spans.find((s) => !quiet(s) && hit(s)) ?? spans.find(hit);
-      if (!span) {
-        this._tip.hidden = true;
-        return;
-      }
-      const until = end - span[1] < 1 ? "" : this._time(span[1]);
-      const text = `${this._hass.formatEntityState(state, span[2])} · ${this._time(span[0])}–${until}`;
-      this._showTip(event, box, text);
-    });
-    lane.addEventListener("pointerleave", () => {
-      this._tip.hidden = true;
-    });
-    return lane;
   }
 
   _axis() {

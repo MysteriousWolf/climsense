@@ -103,7 +103,7 @@ Every room becomes a device with these entities:
 
 The card comes with the integration, there is nothing else to install. Edit your dashboard, add a card and search for **Climate Sense**. If it is not there, reload the page.
 
-It shows all your rooms, with a bar for the window and one for the heating. Point at a bar to see the times. Select anything to see more about it.
+It shows all your rooms, each with a bar of the past hours. The bar is blue while the window was open, orange while the room was heated and yellow while the sun warmed it. Point at it to see the times. Select anything to see more about it.
 
 If the sensor of a room also measures air quality, the card shows that too. It finds CO2, fine dust (PM2.5, PM10 and PM1), VOC, NO2, ozone, radon, and an overall rating if the sensor has one. You don't have to set anything up. A value that is too high gets a warning:
 
