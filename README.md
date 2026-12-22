@@ -105,6 +105,8 @@ The card comes with the integration, there is nothing else to install. Edit your
 
 It shows all your rooms. The icon of a room turns blue while its window is open, orange while the room is heated and yellow while the sun warms it. Below it is a bar of the past hours. It uses the same colors. Point at it to see the times. Select anything to see more about it.
 
+While a sensor has no value, such as shortly after a restart, the card shows its last one, dimmed.
+
 If the sensor of a room also measures air quality, the card shows that too. It finds CO2, fine dust (PM2.5, PM10 and PM1), VOC, NO2, ozone, radon, and an overall rating if the sensor has one. You don't have to set anything up. A value that is too high gets a warning:
 
 | Value | High | Very high |

@@ -105,8 +105,8 @@
       "warming": {
         "name": "Warming",
         "state": {
-          "house": "Warmed by the house",
-          "sun": "Warmed by the sun",
+          "house": "Heated by house",
+          "sun": "Heated by sun",
           "idle": "Idle"
         }
       },

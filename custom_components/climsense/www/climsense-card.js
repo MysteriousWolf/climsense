@@ -53,7 +53,7 @@ const STYLE = `
   h2 { margin: 0 0 12px; font-size: var(--ha-font-size-l, 16px); font-weight: 500; }
   .room {
     display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto;
-    column-gap: 12px; align-items: center;
+    column-gap: 12px; align-items: start;
   }
   .room + .room { margin-top: 16px; }
   /* The icons of Home Assistant are inline, which moves them off center */
@@ -81,15 +81,19 @@ const STYLE = `
   .name { font-size: 14px; line-height: 20px; font-weight: 500; }
   .state, .numbers { font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
   .numbers, .temperature { font-variant-numeric: tabular-nums; }
-  .numbers { display: flex; flex-direction: column; align-items: flex-end; row-gap: 2px; }
+  .numbers { display: flex; flex-direction: column; align-items: flex-end; }
   .numbers div { display: flex; column-gap: 10px; }
+  /* The same lines as the name and state next to it */
+  .numbers div:first-child { line-height: 20px; }
   .numbers button { display: flex; align-items: center; gap: 4px; --mdc-icon-size: 14px; }
   .alert { color: var(--primary-text-color); font-weight: 500; }
-  .temperature { grid-column: 4; font-size: 26px; line-height: 36px; letter-spacing: -0.5px; }
-  .temperature small { font-size: 13px; letter-spacing: 0; vertical-align: 9px; margin-inline-start: 2px;
+  .temperature { grid-column: 4; display: flex; justify-content: flex-end; min-width: 88px; font-size: 38px; line-height: 36px; letter-spacing: -1px; }
+  .temperature small { font-size: 14px; line-height: 18px; letter-spacing: 0; margin-inline-start: 3px;
     color: var(--secondary-text-color); }
+  .old { opacity: 0.5; }
   @container (max-width: 380px) {
-    .numbers.many { grid-row: 2; grid-column: 2 / -1; flex-flow: row wrap; column-gap: 10px; }
+    .numbers { grid-row: 2; grid-column: 2 / -1; flex-flow: row wrap; column-gap: 10px; }
+    .numbers div, .numbers div:first-child { line-height: 18px; }
   }
   .bar {
     grid-column: 1 / -1; display: block; width: 100%; height: 18px; margin-top: 8px;
@@ -101,6 +105,12 @@ const STYLE = `
   .span {
     position: absolute; top: 0; bottom: 0; min-width: 2px; background: currentColor;
     display: flex; align-items: center; justify-content: center; overflow: hidden; --mdc-icon-size: 14px;
+    container-type: inline-size;
+  }
+  /* Openings are short but matter most, so they are always wide enough for their icon */
+  .span.open { min-width: 18px; }
+  @container (max-width: 15px) {
+    .span > * { display: none; }
   }
   /* Heating is normal, an open window is what should catch the eye */
   .span.heat { background: color-mix(in srgb, var(--heat) 75%, var(--card-background-color, #fff)); }
@@ -164,6 +174,7 @@ class ClimsenseCard extends HTMLElement {
     this._card = el("ha-card");
     this.shadowRoot.append(el("style", { textContent: STYLE }), this._card, this._tip);
     this._history = new Map();
+    this._last = new Map();
   }
 
   static getStubConfig() {
@@ -307,7 +318,51 @@ class ClimsenseCard extends HTMLElement {
     if (this._shown?.length === shown.length && shown.every((s, i) => s === this._shown[i])) return;
     this._shown = shown;
     this._subscribe();
+    this._recall();
     this._render();
+  }
+
+  /**
+   * Remember readings, and look up those that are missing. Many sensors are unknown
+   * after a restart until they report again.
+   */
+  async _recall() {
+    const ids = this._visibleRooms().flatMap((room) => [
+      ...Object.values(room.sensors),
+      ...Object.values(room.air),
+    ]);
+    const lost = [];
+    for (const id of ids) {
+      const state = this._hass.states[id];
+      if (state && !missing(state.state)) this._last.set(id, state.state);
+      else if (state && !this._last.has(id)) lost.push(id);
+    }
+    if (!lost.length) return;
+    // Ask only once for each
+    for (const id of lost) this._last.set(id, undefined);
+    try {
+      const history = await this._hass.callWS({
+        type: "history/history_during_period",
+        start_time: new Date(Date.now() - 24 * HOUR * 1000).toISOString(),
+        entity_ids: lost,
+        minimal_response: true,
+        no_attributes: true,
+      });
+      for (const id of lost) {
+        const last = history[id]?.findLast(({ s }) => !missing(s));
+        if (last) this._last.set(id, this._last.get(id) ?? last.s);
+      }
+      this._render();
+    } catch {
+      // Without the recorder there is nothing to look up
+    }
+  }
+
+  /** The state of a reading, or the last known one marked as old. */
+  _current(entityId) {
+    const state = this._hass.states[entityId];
+    if (!state || !missing(state.state)) return state;
+    return { ...state, state: this._last.get(entityId) ?? "", old: true };
   }
 
   _tracked(room) {
@@ -424,7 +479,8 @@ class ClimsenseCard extends HTMLElement {
 
   /** Round, as a glance needs no hundredths. The dialog shows the exact value. */
   _number(state, digits = 0) {
-    const value = Number(state.state);
+    const value = Number.parseFloat(state.state);
+    if (Number.isNaN(value)) return "–";
     const { language, number_format: format } = this._hass.locale ?? {};
     return value.toLocaleString(NUMBER_LOCALES[format] ?? language, {
       maximumFractionDigits: digits,
@@ -434,12 +490,12 @@ class ClimsenseCard extends HTMLElement {
   }
 
   _reading(kind, entityId) {
-    const state = this._hass.states[entityId];
-    const level = airLevel(kind, state.state);
+    const state = this._current(entityId);
+    const level = state.old ? undefined : airLevel(kind, state.state);
     const mark = level && Object.assign(icon("mdi:alert"), { className: level });
     const isRating = kind === "rating";
     const value = isRating
-      ? this._hass.formatEntityState(state)
+      ? state.state && this._hass.formatEntityState(state)
       : `${this._number(state)} ${state.attributes.unit_of_measurement ?? ""}`.trim();
     // Units tell most values apart, the others need their name
     const named = isRating || !(kind in UNIT_IS_ENOUGH);
@@ -448,7 +504,7 @@ class ClimsenseCard extends HTMLElement {
       entityId,
       "reading",
       {
-        className: level ? "alert" : "",
+        className: level ? "alert" : state.old ? "old" : "",
         title: label,
         "aria-label": `${label}: ${value}${level ? " (warning)" : ""}`,
       },
@@ -459,7 +515,6 @@ class ClimsenseCard extends HTMLElement {
 
   _room(room) {
     const { states } = this._hass;
-    const shown = (id) => id && states[id] && !missing(states[id].state);
     const openingId = room.entities.opening;
     const opening = states[openingId];
     const warmthId = room.entities.heating ?? room.entities.warming;
@@ -478,14 +533,14 @@ class ClimsenseCard extends HTMLElement {
     if (warm) words.push(this._button(warmthId, "warmth", {}, this._hass.formatEntityState(warmth)));
 
     const air = this._config.air ? room.air : {};
-    const values = Object.keys(air).filter((kind) => kind !== "rating" && shown(air[kind]));
+    const values = Object.keys(air).filter((kind) => kind !== "rating" && states[air[kind]]);
     // The rating only adds something while no single value explains it
     const explained = values.some((kind) => airLevel(kind, states[air[kind]].state));
     const { humidity, temperature } = this._config.readings ? room.sensors : {};
     const rows = [
       [
-        ...(shown(air.rating) && !explained ? [this._reading("rating", air.rating)] : []),
-        ...(shown(humidity) ? [this._reading("humidity", humidity)] : []),
+        ...(this._current(air.rating)?.state && !explained ? [this._reading("rating", air.rating)] : []),
+        ...(states[humidity] ? [this._reading("humidity", humidity)] : []),
       ],
       values.map((kind) => this._reading(kind, air[kind])),
     ].filter((row) => row.length);
@@ -507,15 +562,15 @@ class ClimsenseCard extends HTMLElement {
       ),
       el(
         "div",
-        { className: `numbers ${rows.length > 1 ? "many" : ""}` },
+        { className: "numbers" },
         ...rows.map((row) => el("div", {}, ...row)),
       ),
-      shown(temperature)
+      states[temperature]
         ? this._button(
             temperature,
             "temperature",
-            { className: "temperature" },
-            this._number(states[temperature], 1),
+            { className: `temperature ${this._current(temperature).old ? "old" : ""}` },
+            this._number(this._current(temperature), 1),
             el("small", {}, states[temperature].attributes.unit_of_measurement ?? ""),
           )
         : null,
@@ -547,14 +602,15 @@ class ClimsenseCard extends HTMLElement {
       bar.append(el("span", { className: "gap", style: place(span) }));
     }
     for (const span of active) {
-      const [from, to, state, id] = span;
+      const [, , state, id] = span;
       const isOpening = id === openingId;
       const color = isOpening ? "open" : WARMTH[state];
       const { icon: closedIcon, open_icon: openIcon, heating_icon: heatingIcon } = room.icons ?? {};
       const chosen = isOpening ? openIcon || closedIcon : heatingIcon;
-      // Name the longer ones, so that the colors explain themselves
-      const label = (to - from) / length > 0.06 ? this._icon(id, state, chosen) : null;
-      bar.append(el("span", { className: `span ${color}`, style: place(span) }, label));
+      const style = place(span);
+      // Keep an opening that has just begun inside the bar
+      if (isOpening) style.left = `min(${style.left}, calc(100% - 18px))`;
+      bar.append(el("span", { className: `span ${color}`, style }, this._icon(id, state, chosen)));
     }
     const find = (event) => {
       const box = bar.getBoundingClientRect();
