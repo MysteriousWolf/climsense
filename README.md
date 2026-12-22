@@ -103,7 +103,7 @@ Every room becomes a device with these entities:
 
 The card comes with the integration, there is nothing else to install. Edit your dashboard, add a card and search for **Climate Sense**. If it is not there, reload the page.
 
-It shows all your rooms, each with a bar of the past hours. The bar is blue while the window was open, orange while the room was heated and yellow while the sun warmed it. Point at it to see the times. Select anything to see more about it.
+It shows all your rooms. The icon of a room turns blue while its window is open, orange while the room is heated and yellow while the sun warms it. Below it is a bar of the past hours. It uses the same colors. Point at it to see the times. Select anything to see more about it.
 
 If the sensor of a room also measures air quality, the card shows that too. It finds CO2, fine dust (PM2.5, PM10 and PM1), VOC, NO2, ozone, radon, and an overall rating if the sensor has one. You don't have to set anything up. A value that is too high gets a warning:
 
@@ -116,19 +116,31 @@ If the sensor of a room also measures air quality, the card shows that too. It f
 
 The CO2 limits come from the German Environment Agency, and those for fine dust from the European Air Quality Index. The other values are shown without a warning.
 
-Everything can be set in the editor. In YAML, these are the options:
+You can change everything in the card editor: which rooms to show and in what order, their names and icons, and the colors.
+
+The icons are those of the entities. To change one everywhere in Home Assistant, change the icon of the entity. To change it only on the card, choose another one in the editor.
+
+In YAML, these are the options. All of them are optional:
 
 ```yaml
 type: custom:climsense-card
-title: Rooms       # none by default
-hours: 12          # 1 to 72
-readings: true     # temperature and humidity
-air: true          # air quality
+title: Rooms
+rooms:                    # all rooms by default
+  - device: 0123456789    # device ID of the room
+    name: Kitchen
+    icon: mdi:window-shutter
+    open_icon: mdi:window-shutter-open
+    heating_icon: mdi:heat-wave
+readings: true            # temperature and humidity
+air: true                 # air quality
 timeline: true
-devices: []        # device IDs of the rooms to show, all by default
+hours: 12                 # 1 to 72
+open_color: blue          # a theme color or any CSS color
+heating_color: deep-orange
+sun_color: amber
 ```
 
-To use other colors, set `climsense-open-color`, `climsense-heating-color` and `climsense-sun-color` in your theme.
+A theme can set the colors for all cards with `climsense-open-color`, `climsense-heating-color` and `climsense-sun-color`.
 
 ## Example: pause heating while a window is open
 

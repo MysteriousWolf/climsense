@@ -8,7 +8,7 @@ globalThis.window = {};
 globalThis.customElements = { get: () => undefined, define() {} };
 const file = new URL("../custom_components/climsense/www/climsense-card.js", import.meta.url);
 const source = await readFile(file, "utf8");
-const { airLevel, toSpans } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+const { airLevel, roomOptions, toSpans } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
 
 test("clips history to the shown time and joins equal states", () => {
   const changes = [[0, "off"], [50, "on"], [60, "on"], [80, "off"], [200, "on"]];
@@ -23,7 +23,7 @@ test("the last state lasts until now", () => {
 test("registers the card for its own entities only", () => {
   const [card] = window.customCards;
   const hass = { entities: { a: { platform: "climsense", device_id: "d" }, b: { platform: "x" } } };
-  assert.deepEqual(card.getEntitySuggestion(hass, "a").config.devices, ["d"]);
+  assert.deepEqual(card.getEntitySuggestion(hass, "a").config.rooms, [{ device: "d" }]);
   assert.equal(card.getEntitySuggestion(hass, "b"), null);
 });
 
@@ -34,4 +34,11 @@ test("warns about bad air only", () => {
   assert.equal(airLevel("rating", "fair"), undefined);
   assert.equal(airLevel("rating", "very_poor"), "bad");
   assert.equal(airLevel("radon", "5000"), undefined);
+});
+
+test("reads rooms, and the devices option of 26.1", () => {
+  const room = { device: "a", icon: "mdi:sofa" };
+  assert.deepEqual(roomOptions({ rooms: [room] }), [room]);
+  assert.deepEqual(roomOptions({ devices: ["a"] }), [{ device: "a" }]);
+  assert.deepEqual(roomOptions({}), []);
 });

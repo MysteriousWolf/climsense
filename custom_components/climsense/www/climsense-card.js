@@ -2,15 +2,9 @@
  * Climate Sense card: every room with its readings, what is open or heating now,
  * and a timeline of the past hours.
  */
-const ICONS = {
-  window: ["mdi:window-closed-variant", "mdi:window-open-variant"],
-  door: ["mdi:door-closed", "mdi:door-open"],
-};
-const WARMTH = {
-  on: ["heat", "mdi:radiator"],
-  house: ["heat", "mdi:home-thermometer-outline"],
-  sun: ["sun", "mdi:white-balance-sunny"],
-};
+// Colors by state of the heating or warming sensor. The icons come from Home Assistant.
+const WARMTH = { on: "heat", house: "heat", sun: "sun" };
+const COLOR_OPTIONS = { open_color: "--open", heating_color: "--heat", sun_color: "--sun" };
 const HOUR = 3600;
 const AIR_LABELS = {
   humidity: "Humidity",
@@ -57,36 +51,46 @@ const STYLE = `
   }
   ha-card { height: 100%; box-sizing: border-box; overflow: hidden; padding: 12px 16px; container-type: inline-size; }
   h2 { margin: 0 0 12px; font-size: var(--ha-font-size-l, 16px); font-weight: 500; }
-  .room { display: grid; grid-template-columns: 36px minmax(0, 1fr); column-gap: 12px; align-items: center; }
-  .room > :first-child { align-self: start; }
-  .room + .room { margin-top: 18px; }
+  .room {
+    display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto;
+    column-gap: 12px; align-items: center;
+  }
+  .room + .room { margin-top: 16px; }
+  /* The icons of Home Assistant are inline, which moves them off center */
+  ha-icon, ha-state-icon { display: flex; flex: none; --ha-icon-display: block; }
   button {
     font: inherit; color: inherit; background: none; border: 0; padding: 0;
     cursor: pointer; text-align: start; border-radius: 4px; white-space: nowrap;
   }
   button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
   .badge {
-    width: 36px; height: 36px; border-radius: 50%;
-    display: grid; place-items: center; position: relative;
-    color: var(--secondary-text-color); --mdc-icon-size: 22px;
+    width: 36px; height: 36px; border-radius: 50%; position: relative;
+    display: flex; align-items: center; justify-content: center;
+    color: var(--secondary-text-color); --mdc-icon-size: 24px;
   }
   .badge::before {
     content: ""; position: absolute; inset: 0; border-radius: 50%;
-    background: currentColor; opacity: 0.14;
+    background: currentColor; opacity: 0.2;
   }
   .open { color: var(--open); }
   .heat { color: var(--heat); }
   .sun { color: var(--sun); }
   .high { color: var(--high); }
   .bad { color: var(--bad); }
-  .line { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 16px; }
-  .title { flex-wrap: nowrap; align-items: baseline; font-size: 15px; line-height: 20px; font-weight: 500; }
-  .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .details { font-size: 12px; line-height: 17px; color: var(--secondary-text-color); }
-  .details ha-icon { --mdc-icon-size: 14px; vertical-align: middle; margin-top: -2px; }
-  .title, .numbers { font-variant-numeric: tabular-nums; }
-  .numbers { display: flex; flex-wrap: wrap; column-gap: 12px; }
+  .name, .state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .name { font-size: 14px; line-height: 20px; font-weight: 500; }
+  .state, .numbers { font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
+  .numbers, .temperature { font-variant-numeric: tabular-nums; }
+  .numbers { display: flex; flex-direction: column; align-items: flex-end; row-gap: 2px; }
+  .numbers div { display: flex; column-gap: 10px; }
+  .numbers button { display: flex; align-items: center; gap: 4px; --mdc-icon-size: 14px; }
   .alert { color: var(--primary-text-color); font-weight: 500; }
+  .temperature { grid-column: 4; font-size: 26px; line-height: 36px; letter-spacing: -0.5px; }
+  .temperature small { font-size: 13px; letter-spacing: 0; vertical-align: 9px; margin-inline-start: 2px;
+    color: var(--secondary-text-color); }
+  @container (max-width: 380px) {
+    .numbers.many { grid-row: 2; grid-column: 2 / -1; flex-flow: row wrap; column-gap: 10px; }
+  }
   .bar {
     grid-column: 1 / -1; display: block; width: 100%; height: 18px; margin-top: 8px;
     position: relative; border-radius: 5px; overflow: hidden;
@@ -96,11 +100,11 @@ const STYLE = `
   }
   .span {
     position: absolute; top: 0; bottom: 0; min-width: 2px; background: currentColor;
-    display: grid; place-items: center; overflow: hidden; --mdc-icon-size: 13px;
+    display: flex; align-items: center; justify-content: center; overflow: hidden; --mdc-icon-size: 14px;
   }
   /* Heating is normal, an open window is what should catch the eye */
   .span.heat { background: color-mix(in srgb, var(--heat) 75%, var(--card-background-color, #fff)); }
-  .span ha-icon { color: #fff; }
+  .span > * { color: #fff; }
   .gap {
     position: absolute; top: 0; bottom: 0; opacity: 0.3;
     background: repeating-linear-gradient(135deg, var(--secondary-text-color) 0 1px, transparent 1px 5px);
@@ -121,14 +125,21 @@ const el = (tag, props = {}, ...children) => {
   const { style, ...rest } = props;
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(rest)) {
-    if (key in node && !key.includes("-")) node[key] = value;
-    else node.setAttribute(key, value);
+    if (key.includes("-")) node.setAttribute(key, value);
+    else node[key] = value;
   }
   Object.assign(node.style, style);
   node.append(...children.filter((child) => child != null));
   return node;
 };
 const icon = (name) => el("ha-icon", { icon: name, "aria-hidden": "true" });
+/** A theme color name, like "blue", or any CSS color. */
+const cssColor = (color) => (/^[a-z-]+$/.test(color) ? `var(--${color}-color, ${color})` : color);
+/** The rooms to show, each with its own settings. Accepts the devices option of 26.1. */
+export const roomOptions = (config) =>
+  (config.rooms ?? config.devices ?? []).map((room) =>
+    typeof room === "string" ? { device: room } : room,
+  );
 const missing = (state) => !state || state === "unavailable" || state === "unknown";
 
 /** Turn state changes into [start, end, state] spans between two times. */
@@ -162,35 +173,72 @@ class ClimsenseCard extends HTMLElement {
   static getConfigForm() {
     const labels = {
       title: "Title",
-      devices: "Rooms",
+      rooms: "Rooms",
       hours: "Hours to show",
       timeline: "Show timeline",
       readings: "Show temperature and humidity",
       air: "Show air quality",
+      colors: "Colors",
+      open_color: "Open",
+      heating_color: "Heating",
+      sun_color: "Sun",
     };
+    const helpers = {
+      rooms:
+        "Leave empty to show all rooms. Icons are those of the entities, unless you choose others here.",
+    };
+    const flag = (name) => ({ name, default: true, selector: { boolean: {} } });
+    const icon = (label) => ({ label, selector: { icon: {} } });
     return {
       schema: [
         { name: "title", selector: { text: {} } },
         {
-          name: "devices",
-          selector: { device: { multiple: true, filter: { integration: "climsense" } } },
+          name: "rooms",
+          selector: {
+            object: {
+              multiple: true,
+              label_field: "device",
+              description_field: "name",
+              fields: {
+                device: {
+                  label: "Room",
+                  required: true,
+                  selector: { device: { filter: { integration: "climsense" } } },
+                },
+                name: { label: "Name", selector: { text: {} } },
+                icon: icon("Icon"),
+                open_icon: icon("Icon while open"),
+                heating_icon: icon("Icon of heating in the timeline"),
+              },
+            },
+          },
         },
-        { name: "readings", default: true, selector: { boolean: {} } },
-        { name: "air", default: true, selector: { boolean: {} } },
-        { name: "timeline", default: true, selector: { boolean: {} } },
+        flag("readings"),
+        flag("air"),
+        flag("timeline"),
         { name: "hours", default: 12, selector: { number: { min: 1, max: 72, mode: "box" } } },
+        {
+          name: "colors",
+          type: "expandable",
+          flatten: true,
+          icon: "mdi:palette",
+          schema: Object.keys(COLOR_OPTIONS).map((name) => ({ name, selector: { ui_color: {} } })),
+        },
       ],
       computeLabel: (field) => labels[field.name],
-      computeHelper: (field) =>
-        field.name === "devices" ? "Leave empty to show all rooms." : undefined,
+      computeHelper: (field) => helpers[field.name],
     };
   }
 
   setConfig(config) {
     const hours = Number(config.hours ?? 12);
     if (!(hours >= 1 && hours <= 72)) throw new Error("hours has to be between 1 and 72");
-    if (config.devices != null && !Array.isArray(config.devices)) {
-      throw new Error("devices has to be a list");
+    if (!Array.isArray(config.rooms ?? config.devices ?? [])) {
+      throw new Error("rooms has to be a list");
+    }
+    for (const [option, variable] of Object.entries(COLOR_OPTIONS)) {
+      if (config[option]) this.style.setProperty(variable, cssColor(config[option]));
+      else this.style.removeProperty(variable);
     }
     this._config = { readings: true, air: true, timeline: true, ...config, hours };
     this._shown = undefined;
@@ -237,9 +285,12 @@ class ClimsenseCard extends HTMLElement {
 
   _visibleRooms() {
     const rooms = this._rooms ?? [];
-    const devices = this._config?.devices;
-    if (!devices?.length) return rooms;
-    return devices.map((id) => rooms.find((room) => room.device_id === id)).filter(Boolean);
+    const options = roomOptions(this._config ?? {});
+    if (!options.length) return rooms;
+    return options.flatMap(({ device, name, ...icons }) => {
+      const room = rooms.find((known) => known.device_id === device);
+      return room ? [{ ...room, icons, name: name || room.name }] : [];
+    });
   }
 
   /** Render only when something this card shows has changed. */
@@ -359,22 +410,27 @@ class ClimsenseCard extends HTMLElement {
     return button;
   }
 
-  _kind(entityId) {
-    const kind = this._hass.states[entityId]?.attributes.device_class;
-    return ICONS[kind] ?? ICONS.window;
+  /** The icon of an entity in a state, as everywhere in Home Assistant, or the chosen one. */
+  _icon(entityId, stateValue, chosen) {
+    const stateObj = this._hass.states[entityId];
+    return el("ha-state-icon", {
+      "aria-hidden": "true",
+      hass: this._hass,
+      stateObj: { ...stateObj, state: stateValue },
+      stateValue,
+      icon: chosen,
+    });
   }
 
   /** Round, as a glance needs no hundredths. The dialog shows the exact value. */
   _number(state, digits = 0) {
     const value = Number(state.state);
-    if (Number.isNaN(value)) return this._hass.formatEntityState(state);
     const { language, number_format: format } = this._hass.locale ?? {};
-    const text = value.toLocaleString(NUMBER_LOCALES[format] ?? language, {
+    return value.toLocaleString(NUMBER_LOCALES[format] ?? language, {
       maximumFractionDigits: digits,
       minimumFractionDigits: digits,
       useGrouping: false,
     });
-    return `${text} ${state.attributes.unit_of_measurement ?? ""}`.trim();
   }
 
   _reading(kind, entityId) {
@@ -382,7 +438,9 @@ class ClimsenseCard extends HTMLElement {
     const level = airLevel(kind, state.state);
     const mark = level && Object.assign(icon("mdi:alert"), { className: level });
     const isRating = kind === "rating";
-    const value = isRating ? this._hass.formatEntityState(state) : this._number(state);
+    const value = isRating
+      ? this._hass.formatEntityState(state)
+      : `${this._number(state)} ${state.attributes.unit_of_measurement ?? ""}`.trim();
     // Units tell most values apart, the others need their name
     const named = isRating || !(kind in UNIT_IS_ENOUGH);
     const label = AIR_LABELS[kind] ?? state.attributes.friendly_name ?? "";
@@ -394,7 +452,7 @@ class ClimsenseCard extends HTMLElement {
         title: label,
         "aria-label": `${label}: ${value}${level ? " (warning)" : ""}`,
       },
-      ...(mark ? [mark, " "] : []),
+      mark || null,
       named ? `${isRating ? "Air" : label} ${isRating ? value.toLowerCase() : value}` : value,
     );
   }
@@ -407,32 +465,36 @@ class ClimsenseCard extends HTMLElement {
     const warmthId = room.entities.heating ?? room.entities.warming;
     const warmth = states[warmthId];
     const isOpen = opening?.state === "on";
-    const [warmClass, warmIcon] = WARMTH[warmth?.state] ?? [];
+    const warm = WARMTH[warmth?.state];
+    const { icon: closedIcon, open_icon: openIcon } = room.icons ?? {};
 
-    // Words on the left, numbers on the right
+    // Only what is going on. That a window is closed is worth a word when nothing else is.
     const words = [];
-    if (opening) {
+    if (opening && (isOpen || !warm)) {
       const since = isOpen && Date.parse(opening.attributes.opened_at);
       const text = this._hass.formatEntityState(opening) + (since ? ` ${this._time(since / 1000)}` : "");
       words.push(this._button(openingId, "opening", {}, text));
     }
-    if (warmClass) {
-      const mark = Object.assign(icon(warmIcon), { className: warmClass });
-      words.push(this._button(warmthId, "warmth", {}, mark, ` ${this._hass.formatEntityState(warmth)}`));
-    }
-    const air = this._config.air ? room.air : {};
-    // The rating only adds something while no single value explains it
-    const explained = Object.entries(air).some(
-      ([kind, id]) => kind !== "rating" && shown(id) && airLevel(kind, states[id].state),
-    );
-    if (shown(air.rating) && !explained) words.push(this._reading("rating", air.rating));
-    const numbers = [
-      ...(this._config.readings ? [["humidity", room.sensors.humidity]] : []),
-      ...Object.entries(air).filter(([kind]) => kind !== "rating"),
-    ].filter(([, id]) => shown(id));
-    const temperature = room.sensors.temperature;
+    if (warm) words.push(this._button(warmthId, "warmth", {}, this._hass.formatEntityState(warmth)));
 
-    const badge = el("span", { className: `badge ${isOpen ? "open" : ""}` }, icon(this._kind(openingId)[+isOpen]));
+    const air = this._config.air ? room.air : {};
+    const values = Object.keys(air).filter((kind) => kind !== "rating" && shown(air[kind]));
+    // The rating only adds something while no single value explains it
+    const explained = values.some((kind) => airLevel(kind, states[air[kind]].state));
+    const { humidity, temperature } = this._config.readings ? room.sensors : {};
+    const rows = [
+      [
+        ...(shown(air.rating) && !explained ? [this._reading("rating", air.rating)] : []),
+        ...(shown(humidity) ? [this._reading("humidity", humidity)] : []),
+      ],
+      values.map((kind) => this._reading(kind, air[kind])),
+    ].filter((row) => row.length);
+
+    const badge = el(
+      "span",
+      { className: `badge ${isOpen ? "open" : (warm ?? "")}` },
+      opening && this._icon(openingId, opening.state, (isOpen && openIcon) || closedIcon),
+    );
     return el(
       "div",
       { className: "room" },
@@ -440,21 +502,23 @@ class ClimsenseCard extends HTMLElement {
       el(
         "div",
         {},
-        el(
-          "div",
-          { className: "line title" },
-          el("span", { className: "name", textContent: room.name }),
-          this._config.readings && shown(temperature)
-            ? this._button(temperature, "temperature", {}, this._number(states[temperature], 1))
-            : null,
-        ),
-        el(
-          "div",
-          { className: "line details" },
-          el("span", {}, ...words.flatMap((word, index) => (index ? [" · ", word] : [word]))),
-          el("span", { className: "numbers" }, ...numbers.map(([kind, id]) => this._reading(kind, id))),
-        ),
+        el("div", { className: "name", textContent: room.name }),
+        el("div", { className: "state" }, ...words.flatMap((word, i) => (i ? [", ", word] : [word]))),
       ),
+      el(
+        "div",
+        { className: `numbers ${rows.length > 1 ? "many" : ""}` },
+        ...rows.map((row) => el("div", {}, ...row)),
+      ),
+      shown(temperature)
+        ? this._button(
+            temperature,
+            "temperature",
+            { className: "temperature" },
+            this._number(states[temperature], 1),
+            el("small", {}, states[temperature].attributes.unit_of_measurement ?? ""),
+          )
+        : null,
       this._config.timeline && opening ? this._bar(room, openingId, warmthId) : null,
     );
   }
@@ -484,9 +548,12 @@ class ClimsenseCard extends HTMLElement {
     }
     for (const span of active) {
       const [from, to, state, id] = span;
-      const [color, name] = id === openingId ? ["open", this._kind(id)[1]] : WARMTH[state];
+      const isOpening = id === openingId;
+      const color = isOpening ? "open" : WARMTH[state];
+      const { icon: closedIcon, open_icon: openIcon, heating_icon: heatingIcon } = room.icons ?? {};
+      const chosen = isOpening ? openIcon || closedIcon : heatingIcon;
       // Name the longer ones, so that the colors explain themselves
-      const label = (to - from) / length > 0.06 ? icon(name) : null;
+      const label = (to - from) / length > 0.06 ? this._icon(id, state, chosen) : null;
       bar.append(el("span", { className: `span ${color}`, style: place(span) }, label));
     }
     const find = (event) => {
@@ -504,7 +571,7 @@ class ClimsenseCard extends HTMLElement {
       }
       const [from, to, state, id] = span;
       const until = end - to < 1 ? "" : this._time(to);
-      const text = `${this._hass.formatEntityState(this._hass.states[id], state)} · ${this._time(from)}–${until}`;
+      const text = `${this._hass.formatEntityState(this._hass.states[id], state)} ${this._time(from)}–${until}`;
       this._showTip(event, bar.getBoundingClientRect(), text);
     });
     bar.addEventListener("pointerleave", () => {
@@ -562,7 +629,7 @@ if (!customElements.get("climsense-card")) {
     getEntitySuggestion: (hass, entityId) => {
       const entity = hass.entities?.[entityId];
       if (entity?.platform !== "climsense" || !entity.device_id) return null;
-      return { config: { type: "custom:climsense-card", devices: [entity.device_id] } };
+      return { config: { type: "custom:climsense-card", rooms: [{ device: entity.device_id }] } };
     },
   });
 }
