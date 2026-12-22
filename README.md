@@ -107,7 +107,7 @@ It shows all your rooms. The icon of a room turns blue while its window is open,
 
 While a sensor has no value, such as shortly after a restart, the card shows its last one, dimmed.
 
-If the sensor of a room also measures air quality, the card shows that too. It finds CO2, fine dust (PM2.5, PM10 and PM1), VOC, NO2, ozone, radon, and an overall rating if the sensor has one. You don't have to set anything up. A value that is too high gets a warning:
+If the sensor of a room also measures air quality, the card shows that too. It finds CO2, fine dust (PM2.5, PM10 and PM1), VOC, NO2, ozone, radon, and an overall rating if the sensor has one. You don't have to set anything up. The overall rating only appears when the air is bad and no other value explains it. A value that is too high gets a warning:
 
 | Value | High | Very high |
 | --- | --- | --- |

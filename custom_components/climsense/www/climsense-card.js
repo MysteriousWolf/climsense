@@ -7,7 +7,6 @@ const WARMTH = { on: "heat", house: "heat", sun: "sun" };
 const COLOR_OPTIONS = { open_color: "--open", heating_color: "--heat", sun_color: "--sun" };
 const HOUR = 3600;
 const AIR_LABELS = {
-  humidity: "Humidity",
   co2: "CO₂",
   rating: "Air quality",
   pm25: "PM2.5",
@@ -23,7 +22,6 @@ const AIR_LABELS = {
 // From which value it is high, and from which it is very high. CO2: German
 // Environment Agency. Particles: moderate and poor in the European Air Quality Index.
 const AIR_LIMITS = { co2: [1000, 2000], pm25: [15, 50], pm10: [45, 120] };
-const UNIT_IS_ENOUGH = { humidity: 1, co2: 1, pm25: 1 };
 const NUMBER_LOCALES = {
   comma_decimal: "en-US",
   decimal_comma: "de",
@@ -52,7 +50,7 @@ const STYLE = `
   ha-card { height: 100%; box-sizing: border-box; overflow: hidden; padding: 12px 16px; container-type: inline-size; }
   h2 { margin: 0 0 12px; font-size: var(--ha-font-size-l, 16px); font-weight: 500; }
   .room {
-    display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto;
+    display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto auto;
     column-gap: 12px; align-items: start;
   }
   .room + .room { margin-top: 16px; }
@@ -79,21 +77,31 @@ const STYLE = `
   .bad { color: var(--bad); }
   .name, .state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .name { font-size: 14px; line-height: 20px; font-weight: 500; }
-  .state, .numbers { font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
-  .numbers, .temperature { font-variant-numeric: tabular-nums; }
-  .numbers { display: flex; flex-direction: column; align-items: flex-end; }
-  .numbers div { display: flex; column-gap: 10px; }
-  /* The same lines as the name and state next to it */
-  .numbers div:first-child { line-height: 20px; }
-  .numbers button { display: flex; align-items: center; gap: 4px; --mdc-icon-size: 14px; }
-  .alert { color: var(--primary-text-color); font-weight: 500; }
-  .temperature { grid-column: 4; display: flex; justify-content: flex-end; min-width: 88px; font-size: 38px; line-height: 36px; letter-spacing: -1px; }
-  .temperature small { font-size: 14px; line-height: 18px; letter-spacing: 0; margin-inline-start: 3px;
+  .state, .caption { font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
+  .stats { display: flex; column-gap: 12px; margin-inline-end: 4px; }
+  /* Too many to fit next to the name */
+  .stats.many { grid-row: 2; grid-column: 2 / -1; flex-wrap: wrap; }
+  /* The same two lines as the name and state */
+  .stat { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+  .stat .value { font-size: 14px; line-height: 20px; color: var(--primary-text-color); }
+  .caption { display: flex; align-items: center; gap: 3px; --mdc-icon-size: 12px; }
+  .big { display: flex; font-size: 36px; line-height: 36px; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+  .big small { font-size: 14px; line-height: 18px; letter-spacing: 0; margin-inline-start: 2px;
     color: var(--secondary-text-color); }
+  .humidity { grid-column: 4; color: var(--secondary-text-color); }
+  .temperature { grid-column: 5; }
   .old { opacity: 0.5; }
-  @container (max-width: 380px) {
-    .numbers { grid-row: 2; grid-column: 2 / -1; flex-flow: row wrap; column-gap: 10px; }
-    .numbers div, .numbers div:first-child { line-height: 18px; }
+  @container (max-width: 400px) {
+    .big { font-size: 30px; }
+    .big small { line-height: 24px; }
+    .stats { grid-row: 2; grid-column: 2 / -1; }
+    .stat { flex-direction: row-reverse; align-items: center; gap: 4px; }
+    .stat .value, .caption { font-size: 12px; line-height: 18px; }
+  }
+  @container (max-width: 300px) {
+    .room { column-gap: 8px; }
+    .big { font-size: 24px; }
+    .big small { font-size: 12px; line-height: 27px; }
   }
   .bar {
     grid-column: 1 / -1; display: block; width: 100%; height: 18px; margin-top: 8px;
@@ -489,27 +497,38 @@ class ClimsenseCard extends HTMLElement {
     });
   }
 
-  _reading(kind, entityId) {
+  /** Temperature or humidity, as high as the two lines next to it. */
+  _big(entityId, className, digits) {
+    const state = this._current(entityId);
+    if (!state) return null;
+    return this._button(
+      entityId,
+      className,
+      { className: `big ${className} ${state.old ? "old" : ""}` },
+      this._number(state, digits),
+      el("small", {}, state.attributes.unit_of_measurement ?? ""),
+    );
+  }
+
+  /** An air quality value above its name. The unit is in the tooltip and the dialog. */
+  _stat(kind, entityId) {
     const state = this._current(entityId);
     const level = state.old ? undefined : airLevel(kind, state.state);
     const mark = level && Object.assign(icon("mdi:alert"), { className: level });
     const isRating = kind === "rating";
-    const value = isRating
-      ? state.state && this._hass.formatEntityState(state)
-      : `${this._number(state)} ${state.attributes.unit_of_measurement ?? ""}`.trim();
-    // Units tell most values apart, the others need their name
-    const named = isRating || !(kind in UNIT_IS_ENOUGH);
-    const label = AIR_LABELS[kind] ?? state.attributes.friendly_name ?? "";
+    const label = AIR_LABELS[kind];
+    const value = isRating ? this._hass.formatEntityState(state) : this._number(state);
+    const full = `${label}: ${value} ${state.attributes.unit_of_measurement ?? ""}`.trim();
     return this._button(
       entityId,
-      "reading",
+      "stat",
       {
-        className: level ? "alert" : state.old ? "old" : "",
-        title: label,
-        "aria-label": `${label}: ${value}${level ? " (warning)" : ""}`,
+        className: `stat ${state.old ? "old" : ""}`,
+        title: full,
+        "aria-label": full + (level ? " (warning)" : ""),
       },
-      mark || null,
-      named ? `${isRating ? "Air" : label} ${isRating ? value.toLowerCase() : value}` : value,
+      el("span", { className: "value" }, value),
+      el("span", { className: "caption" }, mark || null, isRating ? "Air" : label),
     );
   }
 
@@ -534,16 +553,10 @@ class ClimsenseCard extends HTMLElement {
 
     const air = this._config.air ? room.air : {};
     const values = Object.keys(air).filter((kind) => kind !== "rating" && states[air[kind]]);
-    // The rating only adds something while no single value explains it
+    // The rating is only worth a place when the air is bad and no single value explains it
     const explained = values.some((kind) => airLevel(kind, states[air[kind]].state));
+    if (!explained && airLevel("rating", states[air.rating]?.state)) values.unshift("rating");
     const { humidity, temperature } = this._config.readings ? room.sensors : {};
-    const rows = [
-      [
-        ...(this._current(air.rating)?.state && !explained ? [this._reading("rating", air.rating)] : []),
-        ...(states[humidity] ? [this._reading("humidity", humidity)] : []),
-      ],
-      values.map((kind) => this._reading(kind, air[kind])),
-    ].filter((row) => row.length);
 
     const badge = el(
       "span",
@@ -560,20 +573,11 @@ class ClimsenseCard extends HTMLElement {
         el("div", { className: "name", textContent: room.name }),
         el("div", { className: "state" }, ...words.flatMap((word, i) => (i ? [", ", word] : [word]))),
       ),
-      el(
-        "div",
-        { className: "numbers" },
-        ...rows.map((row) => el("div", {}, ...row)),
-      ),
-      states[temperature]
-        ? this._button(
-            temperature,
-            "temperature",
-            { className: `temperature ${this._current(temperature).old ? "old" : ""}` },
-            this._number(this._current(temperature), 1),
-            el("small", {}, states[temperature].attributes.unit_of_measurement ?? ""),
-          )
+      values.length
+        ? el("div", { className: `stats ${values.length > 3 ? "many" : ""}` }, ...values.map((kind) => this._stat(kind, air[kind])))
         : null,
+      this._big(humidity, "humidity", 0),
+      this._big(temperature, "temperature", 1),
       this._config.timeline && opening ? this._bar(room, openingId, warmthId) : null,
     );
   }
