@@ -79,25 +79,20 @@ const STYLE = `
     .readings { flex-direction: column-reverse; align-items: flex-end; gap: 0; line-height: 16px; }
     .readings .temperature { line-height: 20px; }
   }
-  .air { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
-  .tile { display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch;
-    flex: 1 1 80px; min-width: min-content; position: relative; overflow: hidden; padding: 6px 10px 8px; min-height: 56px; box-sizing: border-box; }
-  .tile::before {
-    content: ""; position: absolute; inset: 0; border-radius: 8px;
-    background: var(--primary-text-color); opacity: 0.05;
+  .air { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px; position: relative; overflow: hidden;
+    padding: 0 9px; height: 24px; border-radius: 12px; font-size: 12px; white-space: nowrap;
+    color: var(--secondary-text-color); font-variant-numeric: tabular-nums;
   }
-  .tile.high { color: var(--high); }
-  .tile.bad { color: var(--bad); }
-  .tile.high::before, .tile.bad::before { background: currentColor; opacity: 0.16; }
-  .label, .value { display: flex; align-items: center; gap: 4px; position: relative; white-space: nowrap; }
-  .label { font-size: 11px; line-height: 16px; color: var(--secondary-text-color); }
-  .label ha-icon { --mdc-icon-size: 14px; margin-inline-start: auto; }
-  .value { font-size: 15px; line-height: 20px; font-weight: 500; color: var(--primary-text-color);
-    font-variant-numeric: tabular-nums; }
-  .tile > svg { position: absolute; left: 0; bottom: 0; width: 100%; height: 22px; opacity: 0.55; color: var(--secondary-text-color); }
-  .tile.high > svg, .tile.bad > svg { color: inherit; }
-  .tile > svg path { fill: none; stroke: currentColor; stroke-width: 1.5; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
-  .tile:has(> svg) { padding-bottom: 24px; }
+  .chip::before { content: ""; position: absolute; inset: 0; background: var(--primary-text-color); opacity: 0.06; }
+  .chip.high::before { background: var(--high); opacity: 0.2; }
+  .chip.bad::before { background: var(--bad); opacity: 0.2; }
+  .chip > * { position: relative; }
+  .chip.high, .chip.bad { color: var(--primary-text-color); }
+  .chip b { font-weight: 500; color: var(--primary-text-color); }
+  .chip ha-icon { --mdc-icon-size: 14px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success-color, #43a047); }
   .high { color: var(--high); }
   .bad { color: var(--bad); }
   .lane { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 0; }
@@ -150,26 +145,6 @@ export const toSpans = (changes, start, end) => {
     else spans.push([from, to, state]);
   });
   return spans;
-};
-
-/** Average numeric changes into evenly spaced [time, value] points for a trend line. */
-export const toTrend = (changes, start, end, count = 48) => {
-  const size = (end - start) / count;
-  const points = [];
-  let last;
-  let index = 0;
-  for (let step = 0; step < count; step++) {
-    const until = start + (step + 1) * size;
-    const values = [];
-    for (; index < changes.length && changes[index][0] < until; index++) {
-      const value = Number.parseFloat(changes[index][1]);
-      last = Number.isNaN(value) ? undefined : value;
-      if (last !== undefined && changes[index][0] >= start) values.push(last);
-    }
-    const value = values.length ? values.reduce((a, b) => a + b) / values.length : last;
-    if (value !== undefined) points.push([until - size / 2, value]);
-  }
-  return points;
 };
 
 class ClimsenseCard extends HTMLElement {
@@ -292,11 +267,7 @@ class ClimsenseCard extends HTMLElement {
   }
 
   async _subscribe() {
-    const { air, timeline } = this._config;
-    const ids = this._visibleRooms().flatMap((room) => [
-      ...(timeline ? this._lanes(room) : []),
-      ...(air ? Object.keys(room.air).filter((k) => k !== "rating").map((k) => room.air[k]) : []),
-    ]);
+    const ids = this._config.timeline ? this._visibleRooms().flatMap((r) => this._lanes(r)) : [];
     const key = JSON.stringify([ids, this._config.hours]);
     if (!this.isConnected || key === this._streamKey) return;
     this._unsubscribe();
@@ -410,19 +381,6 @@ class ClimsenseCard extends HTMLElement {
     const air = this._config.air
       ? Object.entries(room.air).filter(([, id]) => states[id] && !missing(states[id].state))
       : [];
-    const level = (kind, id) => airLevel(kind, states[id].state);
-    // Name the cause, and the overall rating only when nothing else explains it
-    const warnings = air.filter(([kind, id]) => level(kind, id));
-    const causes = warnings.filter(([kind]) => kind !== "rating");
-    if (warnings.length) {
-      const mark = icon("mdi:alert");
-      mark.className = warnings.some(([kind, id]) => level(kind, id) === "bad") ? "bad" : "high";
-      const [[, rating]] = warnings;
-      const text = causes.length
-        ? `High ${causes.map(([kind]) => AIR_LABELS[kind]).join(", ")}`
-        : `${AIR_LABELS.rating}: ${format(states[rating])}`;
-      status.append(" · ", mark, ` ${text}`);
-    }
     if (warmClass) {
       const mark = icon(warmIcon);
       mark.className = warmClass;
@@ -449,53 +407,30 @@ class ClimsenseCard extends HTMLElement {
       { className: "room" },
       el("div", { className: "head" }, head, readings),
       air.length
-        ? el("div", { className: "air" }, ...air.map(([kind, id]) => this._tile(kind, id, level(kind, id))))
+        ? el("div", { className: "air" }, ...air.map(([kind, id]) => this._chip(kind, id, airLevel(kind, states[id].state))))
         : null,
       ...(this._config.timeline ? this._lanes(room).map((id) => this._lane(room, id)) : []),
     );
   }
 
-  _tile(kind, entityId, level) {
-    const state = this._hass.states[entityId];
-    const value = this._hass.formatEntityState(state);
-    const tile = this._button(
+  _chip(kind, entityId, level) {
+    const value = this._hass.formatEntityState(this._hass.states[entityId]);
+    // Without known limits there is nothing to say about a value
+    const rated = kind === "rating" || kind in AIR_LIMITS;
+    const mark = level
+      ? Object.assign(icon("mdi:alert"), { className: level })
+      : rated && el("span", { className: "dot" });
+    return this._button(
       entityId,
       "air",
-      { className: `tile ${level ?? ""}`, "aria-label": `${AIR_LABELS[kind]}: ${value}${level ? ", high" : ""}` },
-      el("span", { className: "label" }, AIR_LABELS[kind], level ? Object.assign(icon("mdi:alert"), { className: level }) : null),
-      el("span", { className: "value" }, value),
+      {
+        className: `chip ${level ?? ""}`,
+        "aria-label": `${AIR_LABELS[kind]}: ${value}${level ? " (warning)" : ""}`,
+      },
+      mark || null,
+      el("span", {}, kind === "rating" ? "Air" : AIR_LABELS[kind]),
+      el("b", {}, value),
     );
-    const end = Date.now() / 1000;
-    const start = end - this._config.hours * HOUR;
-    const trend = kind === "rating" ? [] : toTrend(this._history.get(entityId) ?? [], start, end);
-    if (trend.length < 2) return tile;
-
-    const values = trend.map(([, v]) => v);
-    const low = Math.min(...values);
-    // A steady value should look steady, so noise does not fill the height
-    const range = Math.max(Math.max(...values) - low, Math.abs(low) * 0.25, 1);
-    const line = trend
-      .map(([time, v]) => `${(((time - start) / (end - start)) * 100).toFixed(1)} ${(20 - ((v - low) / range) * 18).toFixed(1)}`)
-      .join("L");
-    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-    svg.setAttribute("viewBox", "0 0 100 22");
-    svg.setAttribute("preserveAspectRatio", "none");
-    svg.setAttribute("aria-hidden", "true");
-    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-    path.setAttribute("d", `M${line}`);
-    svg.append(path);
-    tile.append(svg);
-    tile.addEventListener("pointermove", (event) => {
-      const box = tile.getBoundingClientRect();
-      const time = start + ((event.clientX - box.left) / box.width) * (end - start);
-      const [at, v] = trend.reduce((a, b) => (Math.abs(b[0] - time) < Math.abs(a[0] - time) ? b : a));
-      const digits = Math.abs(v) < 10 ? 1 : 0;
-      this._showTip(event, box, `${this._hass.formatEntityState(state, v.toFixed(digits))} · ${this._time(at)}`);
-    });
-    tile.addEventListener("pointerleave", () => {
-      this._tip.hidden = true;
-    });
-    return tile;
   }
 
   _showTip(event, box, text) {
