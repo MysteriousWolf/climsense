@@ -1,0 +1,134 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a room",
+        "description": "Each room becomes a device.",
+        "data": {
+          "name": "Room name",
+          "temperature": "Temperature sensor",
+          "humidity": "Humidity sensor",
+          "outdoor": "Outdoor temperature sensors",
+          "co2": "CO2 sensor",
+          "fast_humidity": "Fast humidity sensor",
+          "opening": "Opening",
+          "profile": "Detection profile",
+          "heating": "Heating"
+        },
+        "data_description": {
+          "humidity": "Should measure at the same spot as the temperature sensor.",
+          "outdoor": "Used in the given order. The next one is only used when the previous ones are unavailable.",
+          "co2": "Lets a drop in CO2 confirm fresh air.",
+          "fast_humidity": "A second humidity sensor near the window, if it reacts faster. It does not have to be accurate, as only changes are used."
+        }
+      },
+      "reconfigure": {
+        "title": "Change the room",
+        "data": {
+          "name": "Room name",
+          "temperature": "Temperature sensor",
+          "humidity": "Humidity sensor",
+          "outdoor": "Outdoor temperature sensors",
+          "co2": "CO2 sensor",
+          "fast_humidity": "Fast humidity sensor",
+          "opening": "Opening",
+          "profile": "Detection profile",
+          "heating": "Heating"
+        },
+        "data_description": {
+          "humidity": "Should measure at the same spot as the temperature sensor.",
+          "outdoor": "Used in the given order. The next one is only used when the previous ones are unavailable.",
+          "co2": "Lets a drop in CO2 confirm fresh air.",
+          "fast_humidity": "A second humidity sensor near the window, if it reacts faster. It does not have to be accurate, as only changes are used."
+        }
+      },
+      "thermostat": {
+        "title": "Thermostat",
+        "data": {
+          "thermostat": "Thermostat"
+        },
+        "data_description": {
+          "thermostat": "Heating follows the action it reports."
+        }
+      },
+      "inferred": {
+        "title": "Heating without a thermostat",
+        "description": "Heating is inferred from the room warming up. Both fields are optional and make it more reliable.",
+        "data": {
+          "heat_power": "Heat source power",
+          "thermostat": "Thermostat of another zone"
+        },
+        "data_description": {
+          "heat_power": "Power sensor of the heat pump or boiler.",
+          "thermostat": "While this zone heats, the power of the heat source is not attributed to this room."
+        }
+      },
+      "passive": {
+        "title": "Sun",
+        "description": "Warming counts as sun when either sensor reaches its threshold and the sun is in the given direction. Any other warming comes from the house.",
+        "data": {
+          "sun_power": "Solar power sensor",
+          "sun_power_min": "Sunny from",
+          "sun_intensity": "Sun intensity",
+          "sun_intensity_min": "Sunny from",
+          "azimuth_min": "Sun direction from",
+          "azimuth_max": "Sun direction to"
+        },
+        "data_description": {
+          "azimuth_min": "Compass direction in which the sun starts to reach the glass. 90 is east, 180 is south.",
+          "azimuth_max": "Compass direction in which the sun stops reaching the glass."
+        }
+      }
+    },
+    "abort": {
+      "reconfigure_successful": "The room was updated."
+    }
+  },
+  "entity": {
+    "binary_sensor": {
+      "heating": {
+        "name": "Heating",
+        "state": {
+          "on": "Heating",
+          "off": "Idle"
+        }
+      }
+    },
+    "sensor": {
+      "warming": {
+        "name": "Warming",
+        "state": {
+          "house": "House",
+          "sun": "Sun",
+          "idle": "Idle"
+        }
+      },
+      "trend": {
+        "name": "Temperature trend"
+      }
+    }
+  },
+  "selector": {
+    "opening": {
+      "options": {
+        "window": "Window",
+        "door": "Door"
+      }
+    },
+    "profile": {
+      "options": {
+        "standard": "Standard, for a wall thermostat or slow sensor",
+        "sensitive": "Sensitive, for a quick and precise sensor",
+        "buffer": "Buffer room, for unheated or glazed rooms"
+      }
+    },
+    "heating": {
+      "options": {
+        "none": "Not tracked",
+        "thermostat": "Has a thermostat",
+        "inferred": "Heated without a thermostat",
+        "passive": "Not heated, show what warms it"
+      }
+    }
+  }
+}

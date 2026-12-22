@@ -1,0 +1,12 @@
+{
+  "entity": {
+    "sensor": {
+      "warming": {
+        "default": "mdi:sun-thermometer-outline"
+      },
+      "trend": {
+        "default": "mdi:trending-up"
+      }
+    }
+  }
+}

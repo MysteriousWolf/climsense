@@ -1,0 +1,15 @@
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+# The version of pytest-sugar that the Home Assistant plugin pulls in needs distutils
+addopts = "-p no:sugar"
+
+[tool.ruff]
+target-version = "py314"
+
+[tool.ruff.lint]
+select = ["ASYNC", "B", "C4", "D", "E", "F", "I", "N", "PLC", "PLE", "RUF", "SIM", "UP", "W"]
+ignore = ["D203", "D212"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["D103", "PLC0415"]
