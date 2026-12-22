@@ -50,9 +50,10 @@ const STYLE = `
   ha-card { height: 100%; box-sizing: border-box; overflow: hidden; padding: 12px 16px; container-type: inline-size; }
   h2 { margin: 0 0 12px; font-size: var(--ha-font-size-l, 16px); font-weight: 500; }
   .room {
-    display: grid; grid-template-columns: 36px minmax(0, 1fr) auto auto auto;
+    display: grid; grid-template-columns: 36px auto minmax(0, 1fr) auto auto;
     column-gap: 12px; align-items: start;
   }
+  .room > :first-child { grid-row: 1 / 3; }
   .room + .room { margin-top: 16px; }
   /* The icons of Home Assistant are inline, which moves them off center */
   ha-icon, ha-state-icon { display: flex; flex: none; --ha-icon-display: block; }
@@ -76,16 +77,17 @@ const STYLE = `
   .high { color: var(--high); }
   .bad { color: var(--bad); }
   .name, .state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .name { font-size: 14px; line-height: 20px; font-weight: 500; }
-  .state, .caption { font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
-  .stats { display: flex; column-gap: 12px; margin-inline-end: 4px; }
-  /* Too many to fit next to the name */
-  .stats.many { grid-row: 2; grid-column: 2 / -1; flex-wrap: wrap; }
-  /* The same two lines as the name and state */
-  .stat { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
-  .stat .value { font-size: 14px; line-height: 20px; color: var(--primary-text-color); }
-  .caption { display: flex; align-items: center; gap: 3px; --mdc-icon-size: 12px; }
-  .big { display: flex; font-size: 36px; line-height: 36px; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+  .name { grid-column: 2 / 4; font-size: 14px; line-height: 20px; font-weight: 500; }
+  .state, .stats { grid-row: 2; font-size: 12px; line-height: 16px; color: var(--secondary-text-color); }
+  .state { grid-column: 2; }
+  .state:not(:has(+ .stats)) { grid-column: 2 / 4; }
+  .stats { grid-column: 3; display: flex; column-gap: 10px; margin-inline-start: -2px;
+    font-variant-numeric: tabular-nums; }
+  .stat { display: flex; align-items: center; gap: 3px; --mdc-icon-size: 12px; }
+  .stat.alert { color: var(--primary-text-color); }
+  /* Too many to fit next to the status */
+  .stats.many { grid-row: 3; grid-column: 2 / -1; flex-wrap: wrap; margin: 0; line-height: 18px; }
+  .big { grid-row: 1 / 3; display: flex; font-size: 34px; line-height: 36px; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
   .big small { font-size: 14px; line-height: 18px; letter-spacing: 0; margin-inline-start: 2px;
     color: var(--secondary-text-color); }
   .humidity { grid-column: 4; color: var(--secondary-text-color); }
@@ -94,19 +96,25 @@ const STYLE = `
   @container (max-width: 400px) {
     .big { font-size: 30px; }
     .big small { line-height: 24px; }
-    .stats { grid-row: 2; grid-column: 2 / -1; }
-    .stat { flex-direction: row-reverse; align-items: center; gap: 4px; }
-    .stat .value, .caption { font-size: 12px; line-height: 18px; }
+    .stats { grid-row: 3; grid-column: 2 / -1; margin: 0; line-height: 18px; }
   }
   @container (max-width: 300px) {
     .room { column-gap: 8px; }
     .big { font-size: 24px; }
     .big small { font-size: 12px; line-height: 27px; }
   }
-  .bar {
-    grid-column: 1 / -1; display: block; width: 100%; height: 18px; margin-top: 8px;
-    position: relative; border-radius: 5px; overflow: hidden;
+  /* Right to left, so that it starts at the end: now */
+  .scroll {
+    grid-column: 1 / -1; margin-top: 8px; border-radius: 5px; direction: rtl;
+    overflow: auto hidden; scrollbar-width: none; overscroll-behavior-x: contain;
+    --past: 0px; --future: 0px;
+    mask-image: linear-gradient(to right, transparent, #000 var(--past), #000 calc(100% - var(--future)), transparent);
   }
+  .scroll::-webkit-scrollbar { display: none; }
+  .scroll.past { --past: 20px; }
+  .scroll.future { --future: 20px; }
+  .bar, .axis { direction: ltr; width: var(--length, 100%); position: relative; }
+  .bar { display: block; height: 18px; border-radius: 5px; overflow: hidden; }
   .bar::before {
     content: ""; position: absolute; inset: 0; background: var(--primary-text-color); opacity: 0.07;
   }
@@ -127,7 +135,8 @@ const STYLE = `
     position: absolute; top: 0; bottom: 0; opacity: 0.3;
     background: repeating-linear-gradient(135deg, var(--secondary-text-color) 0 1px, transparent 1px 5px);
   }
-  .axis { position: relative; height: 14px; margin-top: 4px; font-size: 11px;
+  .scroll:has(.axis) { margin-top: 4px; border-radius: 0; }
+  .axis { height: 14px; font-size: 11px;
     color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   .message { color: var(--secondary-text-color); }
@@ -137,6 +146,19 @@ const STYLE = `
     background: var(--primary-text-color); color: var(--card-background-color, #fff);
   }
   .tip[hidden] { display: none; }
+  .popup {
+    position: fixed; z-index: 10; pointer-events: none; padding: 10px 12px; border-radius: 12px;
+    font-size: 12px; line-height: 16px; color: var(--secondary-text-color);
+    background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, #8883);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28); font-variant-numeric: tabular-nums;
+    transition: opacity 120ms;
+  }
+  .popup[hidden] { display: block; opacity: 0; }
+  .popup div { display: flex; justify-content: space-between; gap: 16px; }
+  .popup b { font-weight: 500; color: var(--primary-text-color); }
+  .popup svg { display: block; width: 100%; margin: 8px 0 6px; overflow: visible; color: var(--primary-color); }
+  .popup .line { vector-effect: non-scaling-stroke; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  .popup .area { fill: currentColor; opacity: 0.12; }
 `;
 
 const el = (tag, props = {}, ...children) => {
@@ -151,6 +173,31 @@ const el = (tag, props = {}, ...children) => {
   return node;
 };
 const icon = (name) => el("ha-icon", { icon: name, "aria-hidden": "true" });
+const POPUP_HOURS = 24;
+const POPUP = { width: 200, height: 56 };
+// The smallest range of a plot, so that noise does not look like a change
+const MIN_RANGE = { temperature: 1, humidity: 5, co2: 100, pm25: 5, pm10: 5, pm1: 5 };
+
+/** Average numeric changes into evenly spaced [time, value] points for a plot. */
+export const toTrend = (changes, start, end, count = 96) => {
+  const size = (end - start) / count;
+  const points = [];
+  let last;
+  let index = 0;
+  for (let step = 0; step < count; step++) {
+    const until = start + (step + 1) * size;
+    const values = [];
+    for (; index < changes.length && changes[index][0] < until; index++) {
+      const value = Number.parseFloat(changes[index][1]);
+      last = Number.isNaN(value) ? undefined : value;
+      if (last !== undefined && changes[index][0] >= start) values.push(last);
+    }
+    const value = values.length ? values.reduce((a, b) => a + b) / values.length : last;
+    if (value !== undefined) points.push([until - size / 2, value]);
+  }
+  return points;
+};
+
 /** A theme color name, like "blue", or any CSS color. */
 const cssColor = (color) => (/^[a-z-]+$/.test(color) ? `var(--${color}-color, ${color})` : color);
 /** The rooms to show, each with its own settings. Accepts the devices option of 26.1. */
@@ -179,10 +226,15 @@ class ClimsenseCard extends HTMLElement {
     super();
     this.attachShadow({ mode: "open" });
     this._tip = el("div", { className: "tip", hidden: true });
+    this._popup = el("div", { className: "popup", hidden: true });
     this._card = el("ha-card");
-    this.shadowRoot.append(el("style", { textContent: STYLE }), this._card, this._tip);
+    this.shadowRoot.append(el("style", { textContent: STYLE }), this._card, this._tip, this._popup);
+    this._plots = new Map();
     this._history = new Map();
     this._last = new Map();
+    // How far the timeline is scrolled back, in pixels, and when that last changed
+    this._back = 0;
+    this._scrolled = 0;
   }
 
   static getStubConfig() {
@@ -194,6 +246,7 @@ class ClimsenseCard extends HTMLElement {
       title: "Title",
       rooms: "Rooms",
       hours: "Hours to show",
+      history: "Hours to scroll back",
       timeline: "Show timeline",
       readings: "Show temperature and humidity",
       air: "Show air quality",
@@ -204,7 +257,7 @@ class ClimsenseCard extends HTMLElement {
     };
     const helpers = {
       rooms:
-        "Leave empty to show all rooms. Icons are those of the entities, unless you choose others here.",
+        "Leave empty to show all rooms. Icons are those of the areas, unless you choose others here.",
     };
     const flag = (name) => ({ name, default: true, selector: { boolean: {} } });
     const icon = (label) => ({ label, selector: { icon: {} } });
@@ -235,7 +288,14 @@ class ClimsenseCard extends HTMLElement {
         flag("readings"),
         flag("air"),
         flag("timeline"),
-        { name: "hours", default: 12, selector: { number: { min: 1, max: 72, mode: "box" } } },
+        {
+          type: "grid",
+          name: "",
+          schema: [
+            { name: "hours", default: 12, selector: { number: { min: 1, max: 72, mode: "box" } } },
+            { name: "history", default: 48, selector: { number: { min: 1, max: 168, mode: "box" } } },
+          ],
+        },
         {
           name: "colors",
           type: "expandable",
@@ -252,6 +312,8 @@ class ClimsenseCard extends HTMLElement {
   setConfig(config) {
     const hours = Number(config.hours ?? 12);
     if (!(hours >= 1 && hours <= 72)) throw new Error("hours has to be between 1 and 72");
+    const history = Math.max(Number(config.history ?? 48), hours);
+    if (!(history <= 168)) throw new Error("history has to be at most 168");
     if (!Array.isArray(config.rooms ?? config.devices ?? [])) {
       throw new Error("rooms has to be a list");
     }
@@ -259,7 +321,8 @@ class ClimsenseCard extends HTMLElement {
       if (config[option]) this.style.setProperty(variable, cssColor(config[option]));
       else this.style.removeProperty(variable);
     }
-    this._config = { readings: true, air: true, timeline: true, ...config, hours };
+    this._config = { readings: true, air: true, timeline: true, ...config, hours, history };
+    this._card.style.setProperty("--length", `${(history / hours) * 100}%`);
     this._shown = undefined;
     this._update();
   }
@@ -272,7 +335,11 @@ class ClimsenseCard extends HTMLElement {
   }
 
   connectedCallback() {
-    this._timer = setInterval(() => this._render(), 60000);
+    this._timer = setInterval(() => {
+      // Nobody is looking at the past anymore
+      if (Date.now() - this._scrolled > 60000) this._back = 0;
+      this._render();
+    }, 60000);
     if (this._hass) this._loadRooms();
     this._shown = undefined;
     this._update();
@@ -280,6 +347,8 @@ class ClimsenseCard extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this._timer);
+    clearTimeout(this._later);
+    this._closePlot();
     this._unsubscribe();
   }
 
@@ -380,12 +449,12 @@ class ClimsenseCard extends HTMLElement {
 
   async _subscribe() {
     const ids = this._config.timeline ? this._visibleRooms().flatMap((r) => this._tracked(r)) : [];
-    const key = JSON.stringify([ids, this._config.hours]);
+    const key = JSON.stringify([ids, this._config.history]);
     if (!this.isConnected || key === this._streamKey) return;
     this._unsubscribe();
     this._streamKey = key;
     if (!ids.length) return;
-    const start = new Date(Date.now() - this._config.hours * HOUR * 1000);
+    const start = new Date(Date.now() - this._config.history * HOUR * 1000);
     const stream = this._hass.connection.subscribeMessage(
       (message) => {
         if (this._stream === stream) this._merge(message.states ?? {});
@@ -413,7 +482,7 @@ class ClimsenseCard extends HTMLElement {
   }
 
   _merge(states) {
-    const oldest = Date.now() / 1000 - this._config.hours * HOUR;
+    const oldest = Date.now() / 1000 - this._config.history * HOUR;
     for (const [id, changes] of Object.entries(states)) {
       // By time, as the stream repeats itself after a reconnect
       const known = new Map(this._history.get(id));
@@ -443,6 +512,12 @@ class ClimsenseCard extends HTMLElement {
 
   _render() {
     if (!this._config || !this._hass) return;
+    clearTimeout(this._later);
+    // Replacing the content would stop the scrolling
+    if (this._dragging || Date.now() - this._scrolled < 300) {
+      this._later = setTimeout(() => this._render(), 400);
+      return;
+    }
     this._tip.hidden = true;
     const rooms = this._visibleRooms();
     // Keep keyboard focus, as the content is replaced
@@ -451,7 +526,7 @@ class ClimsenseCard extends HTMLElement {
     if (this._config.title) content.push(el("h2", { textContent: this._config.title }));
     if (rooms.length) {
       content.push(...rooms.map((room) => this._room(room)));
-      if (this._config.timeline) content.push(this._axis());
+      if (this._config.timeline) content.push(this._scroll(this._axis()));
     } else if (this._rooms || this._error) {
       content.push(
         el("div", {
@@ -463,6 +538,14 @@ class ClimsenseCard extends HTMLElement {
       );
     }
     this._card.replaceChildren(...content);
+    this._scrollTo(this._back);
+    // The value below the pointer was replaced, and may be gone
+    if (this._plotted) {
+      setTimeout(() => {
+        const key = CSS.escape(this._plotted ?? "");
+        if (!this._card.querySelector(`[data-key="${key}"]:is(:hover, :focus-visible)`)) this._closePlot();
+      }, 300);
+    }
     if (focused) this._card.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
   }
 
@@ -471,6 +554,15 @@ class ClimsenseCard extends HTMLElement {
     button.dataset.key = `${key}:${entityId}`;
     button.addEventListener("click", () => this._moreInfo(entityId));
     return button;
+  }
+
+  /** The icon of the area of the room, or else of the area of its sensor. */
+  _areaIcon(room) {
+    const { areas = {}, devices = {}, entities = {} } = this._hass;
+    const sensor = entities[room.sensors.temperature];
+    const area =
+      devices[room.device_id]?.area_id ?? sensor?.area_id ?? devices[sensor?.device_id]?.area_id;
+    return areas[area]?.icon || undefined;
   }
 
   /** The icon of an entity in a state, as everywhere in Home Assistant, or the chosen one. */
@@ -497,20 +589,122 @@ class ClimsenseCard extends HTMLElement {
     });
   }
 
+  /** Show a small plot while the pointer or focus is on a value. A tap opens the dialog. */
+  _plotOnHover(button, kind, entityId, label) {
+    const open = () => {
+      clearTimeout(this._opening);
+      // Not while the pointer only passes by
+      const wait = this._plotted ? 0 : 150;
+      this._plotted = button.dataset.key;
+      this._opening = setTimeout(() => this._openPlot(button, kind, entityId, label), wait);
+    };
+    button.addEventListener("pointerenter", (event) => event.pointerType !== "touch" && open());
+    button.addEventListener("pointerleave", () => this._closePlot());
+    button.addEventListener("focus", () => button.matches(":focus-visible") && open());
+    button.addEventListener("blur", () => this._closePlot());
+    return button;
+  }
+
+  _closePlot() {
+    clearTimeout(this._opening);
+    this._plotted = undefined;
+    this._popup.hidden = true;
+  }
+
+  async _loadPlot(entityId) {
+    const known = this._plots.get(entityId);
+    if (known && Date.now() - known.time < 60000) return known.changes;
+    const history = await this._hass.callWS({
+      type: "history/history_during_period",
+      start_time: new Date(Date.now() - POPUP_HOURS * HOUR * 1000).toISOString(),
+      entity_ids: [entityId],
+      minimal_response: true,
+      no_attributes: true,
+    });
+    const changes = (history[entityId] ?? []).map(({ s, lc, lu }) => [lc ?? lu, s]);
+    this._plots.set(entityId, { time: Date.now(), changes });
+    return changes;
+  }
+
+  async _openPlot(button, kind, entityId, label) {
+    const key = button.dataset.key;
+    let changes;
+    try {
+      changes = await this._loadPlot(entityId);
+    } catch {
+      return;
+    }
+    if (this._plotted !== key) return;
+    const end = Date.now() / 1000;
+    const start = end - POPUP_HOURS * HOUR;
+    const points = toTrend(changes, start, end);
+    if (points.length < 2) return;
+
+    const state = this._current(entityId);
+    const digits = kind === "temperature" ? 1 : 0;
+    const number = (value) => this._number({ ...state, state: value }, digits);
+    const low = points.reduce((a, b) => (b[1] < a[1] ? b : a));
+    const high = points.reduce((a, b) => (b[1] > a[1] ? b : a));
+    const range = Math.max(high[1] - low[1], MIN_RANGE[kind] ?? 1);
+    const bottom = (high[1] + low[1] - range) / 2;
+    const { width, height } = POPUP;
+    const place = ([time, value]) =>
+      `${(((time - start) / (end - start)) * width).toFixed(1)} ${((1 - (value - bottom) / range) * height).toFixed(1)}`;
+    const line = points.map(place).join("L");
+    const svg = (tag, attributes, ...children) => {
+      const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+      for (const [name, value] of Object.entries(attributes)) node.setAttribute(name, value);
+      node.append(...children);
+      return node;
+    };
+    const left = place(points[0]).split(" ")[0];
+    const right = place(points.at(-1)).split(" ")[0];
+    const unit = state.attributes.unit_of_measurement ?? "";
+    // The plot is averaged, but these are the real extremes
+    const real = changes
+      .map(([time, value]) => [Math.max(time, start), Number.parseFloat(value)])
+      .filter(([, value]) => !Number.isNaN(value));
+    const lowest = real.reduce((a, b) => (b[1] < a[1] ? b : a));
+    const highest = real.reduce((a, b) => (b[1] > a[1] ? b : a));
+    const extreme = (name, [time, value]) =>
+      el("span", {}, `${name} `, el("b", {}, number(value)), ` ${this._time(time)}`);
+    this._popup.replaceChildren(
+      el("div", {}, el("b", {}, label), el("span", {}, `${POPUP_HOURS} h`)),
+      svg(
+        "svg",
+        { height, viewBox: `0 0 ${width} ${height}`, preserveAspectRatio: "none", "aria-hidden": "true" },
+        svg("path", { class: "area", d: `M${left} ${height + 4}L${line}L${right} ${height + 4}Z` }),
+        svg("path", { class: "line", d: `M${line}` }),
+      ),
+      el("div", {}, extreme("Low", lowest), extreme("High", highest), el("span", {}, unit)),
+    );
+    const anchor = (button.isConnected ? button : this._card.querySelector(`[data-key="${CSS.escape(key)}"]`))
+      ?.getBoundingClientRect();
+    if (!anchor) return;
+    const box = this._popup.getBoundingClientRect();
+    const x = anchor.left + anchor.width / 2 - box.width / 2;
+    const above = anchor.top - box.height - 8;
+    this._popup.style.left = `${Math.max(8, Math.min(x, innerWidth - box.width - 8))}px`;
+    this._popup.style.top = `${above > 8 ? above : anchor.bottom + 8}px`;
+    this._popup.hidden = false;
+  }
+
   /** Temperature or humidity, as high as the two lines next to it. */
   _big(entityId, className, digits) {
     const state = this._current(entityId);
     if (!state) return null;
-    return this._button(
+    const button = this._button(
       entityId,
       className,
       { className: `big ${className} ${state.old ? "old" : ""}` },
       this._number(state, digits),
       el("small", {}, state.attributes.unit_of_measurement ?? ""),
     );
+    const label = className === "temperature" ? "Temperature" : "Humidity";
+    return this._plotOnHover(button, className, entityId, label);
   }
 
-  /** An air quality value above its name. The unit is in the tooltip and the dialog. */
+  /** An air quality value after its name. The unit is in the plot and the dialog. */
   _stat(kind, entityId) {
     const state = this._current(entityId);
     const level = state.old ? undefined : airLevel(kind, state.state);
@@ -519,17 +713,17 @@ class ClimsenseCard extends HTMLElement {
     const label = AIR_LABELS[kind];
     const value = isRating ? this._hass.formatEntityState(state) : this._number(state);
     const full = `${label}: ${value} ${state.attributes.unit_of_measurement ?? ""}`.trim();
-    return this._button(
+    const button = this._button(
       entityId,
       "stat",
       {
-        className: `stat ${state.old ? "old" : ""}`,
-        title: full,
+        className: `stat ${level ? "alert" : state.old ? "old" : ""}`,
         "aria-label": full + (level ? " (warning)" : ""),
       },
-      el("span", { className: "value" }, value),
-      el("span", { className: "caption" }, mark || null, isRating ? "Air" : label),
+      mark || null,
+      `${isRating ? "Air" : label} ${isRating ? value.toLowerCase() : value}`,
     );
+    return isRating ? button : this._plotOnHover(button, kind, entityId, label);
   }
 
   _room(room) {
@@ -540,7 +734,8 @@ class ClimsenseCard extends HTMLElement {
     const warmth = states[warmthId];
     const isOpen = opening?.state === "on";
     const warm = WARMTH[warmth?.state];
-    const { icon: closedIcon, open_icon: openIcon } = room.icons ?? {};
+    const openIcon = room.icons?.open_icon;
+    const roomIcon = room.icons?.icon || this._areaIcon(room);
 
     // Only what is going on. That a window is closed is worth a word when nothing else is.
     const words = [];
@@ -561,31 +756,80 @@ class ClimsenseCard extends HTMLElement {
     const badge = el(
       "span",
       { className: `badge ${isOpen ? "open" : (warm ?? "")}` },
-      opening && this._icon(openingId, opening.state, (isOpen && openIcon) || closedIcon),
+      opening && this._icon(openingId, opening.state, (isOpen && openIcon) || roomIcon),
     );
     return el(
       "div",
       { className: "room" },
       opening ? this._button(openingId, "badge", { "aria-label": room.name }, badge) : badge,
-      el(
-        "div",
-        {},
-        el("div", { className: "name", textContent: room.name }),
-        el("div", { className: "state" }, ...words.flatMap((word, i) => (i ? [", ", word] : [word]))),
-      ),
+      el("div", { className: "name", textContent: room.name }),
+      el("div", { className: "state" }, ...words.flatMap((word, i) => (i ? [", ", word] : [word]))),
       values.length
         ? el("div", { className: `stats ${values.length > 3 ? "many" : ""}` }, ...values.map((kind) => this._stat(kind, air[kind])))
         : null,
       this._big(humidity, "humidity", 0),
       this._big(temperature, "temperature", 1),
-      this._config.timeline && opening ? this._bar(room, openingId, warmthId) : null,
+      this._config.timeline && opening ? this._scroll(this._bar(room, openingId, warmthId)) : null,
     );
+  }
+
+  /** Lets the timeline scroll into the past, together with those of the other rooms. */
+  _scroll(content) {
+    const box = el("div", { className: "scroll" }, content);
+    if (this._config.history === this._config.hours) return box;
+    box.addEventListener("scroll", () => {
+      const back = Math.abs(box.scrollLeft);
+      if (Math.abs(back - this._back) < 1) return;
+      this._scrolled = Date.now();
+      this._tip.hidden = true;
+      this._scrollTo(back, box);
+    });
+    // Touch and touchpads scroll by themselves, a mouse has to drag
+    let from;
+    let moved = false;
+    box.addEventListener("pointerdown", (event) => {
+      moved = false;
+      if (event.pointerType === "mouse" && event.button === 0) {
+        from = { x: event.clientX, left: box.scrollLeft };
+      }
+    });
+    box.addEventListener("pointermove", (event) => {
+      if (!from) return;
+      const distance = event.clientX - from.x;
+      if (!moved && Math.abs(distance) < 5) return;
+      if (!moved) box.setPointerCapture(event.pointerId);
+      moved = this._dragging = true;
+      box.scrollLeft = from.left - distance;
+      this._scrolled = Date.now();
+      this._tip.hidden = true;
+      this._scrollTo(Math.abs(box.scrollLeft), box);
+    });
+    const stop = () => {
+      from = undefined;
+      this._dragging = false;
+    };
+    box.addEventListener("pointerup", stop);
+    box.addEventListener("pointercancel", stop);
+    box.addEventListener("pointerleave", stop);
+    // The end of dragging is not a click
+    box.addEventListener("click", (event) => moved && event.stopPropagation(), { capture: true });
+    return box;
+  }
+
+  _scrollTo(back, source) {
+    this._back = back;
+    for (const box of this._card.querySelectorAll(".scroll")) {
+      if (box !== source && Math.abs(box.scrollLeft) !== back) box.scrollLeft = -back;
+      const end = box.scrollWidth - box.clientWidth;
+      box.classList.toggle("past", end - back > 1);
+      box.classList.toggle("future", back > 1);
+    }
   }
 
   /** One bar for both: heating or warming, with open windows on top. */
   _bar(room, openingId, warmthId) {
     const end = Date.now() / 1000;
-    const length = this._config.hours * HOUR;
+    const length = this._config.history * HOUR;
     const start = end - length;
     const read = (id) =>
       id ? toSpans(this._history.get(id) ?? [], start, end).map((span) => [...span, id]) : [];
@@ -596,7 +840,7 @@ class ClimsenseCard extends HTMLElement {
     ];
     const bar = this._button(openingId, "bar", {
       className: "bar",
-      "aria-label": `${room.name}: ${this._config.hours} h`,
+      "aria-label": `${room.name}: ${this._config.history} h`,
     });
     const place = ([from, to]) => ({
       left: `${((from - start) / length) * 100}%`,
@@ -609,12 +853,15 @@ class ClimsenseCard extends HTMLElement {
       const [, , state, id] = span;
       const isOpening = id === openingId;
       const color = isOpening ? "open" : WARMTH[state];
-      const { icon: closedIcon, open_icon: openIcon, heating_icon: heatingIcon } = room.icons ?? {};
-      const chosen = isOpening ? openIcon || closedIcon : heatingIcon;
+      const { open_icon: openIcon, heating_icon: heatingIcon } = room.icons ?? {};
+      const chosen = isOpening ? openIcon : heatingIcon;
       const style = place(span);
       // Keep an opening that has just begun inside the bar
       if (isOpening) style.left = `min(${style.left}, calc(100% - 18px))`;
-      bar.append(el("span", { className: `span ${color}`, style }, this._icon(id, state, chosen)));
+      // The style sheet hides icons that do not fit, but do not even create the smallest
+      const fits = isOpening || (span[1] - span[0]) / HOUR > this._config.hours / 50;
+      const label = fits ? this._icon(id, state, chosen) : null;
+      bar.append(el("span", { className: `span ${color}`, style }, label));
     }
     const find = (event) => {
       const box = bar.getBoundingClientRect();
@@ -631,7 +878,7 @@ class ClimsenseCard extends HTMLElement {
       }
       const [from, to, state, id] = span;
       const until = end - to < 1 ? "" : this._time(to);
-      const text = `${this._hass.formatEntityState(this._hass.states[id], state)} ${this._time(from)}–${until}`;
+      const text = `${this._hass.formatEntityState(this._hass.states[id], state)} ${this._day(from)}${this._time(from)}–${until}`;
       this._showTip(event, bar.getBoundingClientRect(), text);
     });
     bar.addEventListener("pointerleave", () => {
@@ -659,19 +906,33 @@ class ClimsenseCard extends HTMLElement {
     this._tip.style.top = `${box.top - 6}px`;
   }
 
+  /** The weekday of a time, unless it is today. */
+  _day(seconds, always = false) {
+    const date = new Date(seconds * 1000);
+    if (!always && date.toDateString() === new Date().toDateString()) return "";
+    return `${date.toLocaleDateString(this._hass.locale?.language, { weekday: "short" })} `;
+  }
+
   _axis() {
-    const { hours } = this._config;
+    const { hours, history } = this._config;
     const end = Date.now() / 1000;
-    const start = end - hours * HOUR;
+    const start = end - history * HOUR;
     const step = [1, 2, 3, 6, 12, 24].find((size) => hours / size <= 5);
     const axis = el("div", { className: "axis", "aria-hidden": "true" });
     const tick = new Date(start * 1000);
     tick.setMinutes(0, 0, 0);
-    for (; tick / 1000 <= end; tick.setHours(tick.getHours() + 1)) {
-      const position = (tick / 1000 - start) / (hours * HOUR);
-      // Leave out labels that would stick out of the card
-      if (tick.getHours() % step || position < 0.05 || position > 0.95) continue;
-      axis.append(el("span", { style: { left: `${position * 100}%` }, textContent: this._time(tick / 1000) }));
+    // Leave out labels that would stick out at the ends
+    const margin = hours * HOUR * 0.05;
+    for (; tick / 1000 < end - margin; tick.setHours(tick.getHours() + 1)) {
+      const time = tick / 1000;
+      if (tick.getHours() % step || time < start + margin) continue;
+      axis.append(
+        el("span", {
+          style: { left: `${((time - start) / (end - start)) * 100}%` },
+          // Midnight starts a new day
+          textContent: tick.getHours() ? this._time(time) : this._day(time, true).trim(),
+        }),
+      );
     }
     return axis;
   }

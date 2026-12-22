@@ -8,7 +8,7 @@ globalThis.window = {};
 globalThis.customElements = { get: () => undefined, define() {} };
 const file = new URL("../custom_components/climsense/www/climsense-card.js", import.meta.url);
 const source = await readFile(file, "utf8");
-const { airLevel, roomOptions, toSpans } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
+const { airLevel, roomOptions, toSpans, toTrend } = await import(`data:text/javascript,${encodeURIComponent(source)}`);
 
 test("clips history to the shown time and joins equal states", () => {
   const changes = [[0, "off"], [50, "on"], [60, "on"], [80, "off"], [200, "on"]];
@@ -41,4 +41,9 @@ test("reads rooms, and the devices option of 26.1", () => {
   assert.deepEqual(roomOptions({ rooms: [room] }), [room]);
   assert.deepEqual(roomOptions({ devices: ["a"] }), [{ device: "a" }]);
   assert.deepEqual(roomOptions({}), []);
+});
+
+test("averages a plot and leaves out gaps", () => {
+  const changes = [[-5, "10"], [12, "20"], [14, "40"], [20, "unavailable"], [30, "8"]];
+  assert.deepEqual(toTrend(changes, 0, 40, 4), [[5, 10], [15, 30], [35, 8]]);
 });

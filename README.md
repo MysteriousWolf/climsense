@@ -103,7 +103,7 @@ Every room becomes a device with these entities:
 
 The card comes with the integration, there is nothing else to install. Edit your dashboard, add a card and search for **Climate Sense**. If it is not there, reload the page.
 
-It shows all your rooms. The icon of a room turns blue while its window is open, orange while the room is heated and yellow while the sun warms it. Below it is a bar of the past hours. It uses the same colors. Point at it to see the times. Select anything to see more about it.
+It shows all your rooms. The icon of a room turns blue while its window is open, orange while the room is heated and yellow while the sun warms it. Below it is a bar of the past hours. It uses the same colors. Point at it to see the times, and swipe or drag it to look further back. Select anything to see more about it, or point at a value for a small plot of the past day.
 
 While a sensor has no value, such as shortly after a restart, the card shows its last one, dimmed.
 
@@ -120,7 +120,7 @@ The CO2 limits come from the German Environment Agency, and those for fine dust 
 
 You can change everything in the card editor: which rooms to show and in what order, their names and icons, and the colors.
 
-The icons are those of the entities. To change one everywhere in Home Assistant, change the icon of the entity. To change it only on the card, choose another one in the editor.
+Each room has the icon of its area. If the area has none, it has the one of its window or door. You can also choose another one in the editor.
 
 In YAML, these are the options. All of them are optional:
 
@@ -136,7 +136,8 @@ rooms:                    # all rooms by default
 readings: true            # temperature and humidity
 air: true                 # air quality
 timeline: true
-hours: 12                 # 1 to 72
+hours: 12                 # hours to show, 1 to 72
+history: 48               # hours to scroll back, up to 168
 open_color: blue          # a theme color or any CSS color
 heating_color: deep-orange
 sun_color: amber
