@@ -15,7 +15,7 @@ Climate Sense tells Home Assistant when a window is open or a room is being heat
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MysteriousWolf/climsense/main/resources/card-dark.png">
-  <img src="https://raw.githubusercontent.com/MysteriousWolf/climsense/main/resources/card-light.png" alt="The dashboard card with three rooms: their temperature, humidity and CO2, and when each was open or heated" width="460">
+  <img src="https://raw.githubusercontent.com/MysteriousWolf/climsense/main/resources/card-light.png" alt="The dashboard card with three rooms: their temperature, humidity and air quality, and when each was open or heated" width="460">
 </picture>
 
 You can use it to:
@@ -105,13 +105,25 @@ The card comes with the integration, there is nothing else to install. Edit your
 
 It shows all your rooms, with a bar for the window and one for the heating. Point at a bar to see the times. Select anything to see more about it.
 
+If the sensor of a room also measures air quality, the card shows that too. It finds CO2, fine dust (PM2.5, PM10 and PM1), VOC, NO2, ozone, radon, and an overall rating if the sensor has one. You don't have to set anything up. A value that is too high gets a warning:
+
+| Value | High | Very high |
+| --- | --- | --- |
+| CO2 | over 1000 ppm | over 2000 ppm |
+| PM2.5 | over 15 µg/m³ | over 50 µg/m³ |
+| PM10 | over 45 µg/m³ | over 120 µg/m³ |
+| Overall rating | moderate | poor or worse |
+
+The CO2 limits come from the German Environment Agency, and those for fine dust from the European Air Quality Index. The other values are shown without a warning.
+
 Everything can be set in the editor. In YAML, these are the options:
 
 ```yaml
 type: custom:climsense-card
 title: Rooms       # none by default
 hours: 12          # 1 to 72
-readings: true     # temperature, humidity and CO2
+readings: true     # temperature and humidity
+air: true          # air quality
 timeline: true
 devices: []        # device IDs of the rooms to show, all by default
 ```

@@ -241,8 +241,9 @@ async def test_card(hass, hass_ws_client, hass_client_no_auth):
     assert living_room["sensors"] == {
         "temperature": "sensor.t",
         "humidity": "sensor.h",
-        "co2": "sensor.c",
     }
+    assert living_room["air"] == {"co2": "sensor.c"}
+    assert attic["air"] == {}
 
     urls = hass.data["frontend_extra_module_url"].urls
     (url,) = (url for url in urls if "climsense" in url)
@@ -265,6 +266,42 @@ async def test_device_and_entities(hass):
     assert device.name == "Living Room"
     assert await hass.config_entries.async_unload(entry.entry_id)
     assert entry.state is ConfigEntryState.NOT_LOADED
+
+
+async def test_card_finds_air_quality_sensors(hass, hass_ws_client):
+    other = MockConfigEntry(domain="other")
+    other.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=other.entry_id, identifiers={("other", "air")}
+    )
+    for name, device_class, extra in (
+        ("t", "temperature", {}),
+        ("pm10", "pm10", {}),
+        ("pm25", "pm25", {}),
+        ("rating", "enum", {"capabilities": {"options": ["good", "fair", "poor"]}}),
+        ("mode", "enum", {"capabilities": {"options": ["on", "off"]}}),
+        ("raw", "ozone", {"entity_category": EntityCategory.DIAGNOSTIC}),
+    ):
+        er.async_get(hass).async_get_or_create(
+            "sensor",
+            "other",
+            name,
+            suggested_object_id=name,
+            device_id=device.id,
+            original_device_class=device_class,
+            **extra,
+        )
+    set_states(hass)
+    await setup(hass, ROOM | {"co2": "sensor.c"})
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "climsense/rooms"})
+    (room,) = (await client.receive_json())["result"]
+    assert list(room["air"].items()) == [
+        ("rating", "sensor.rating"),
+        ("co2", "sensor.c"),
+        ("pm25", "sensor.pm25"),
+        ("pm10", "sensor.pm10"),
+    ]
 
 
 async def test_detects_window_and_dropout(hass, freezer):
