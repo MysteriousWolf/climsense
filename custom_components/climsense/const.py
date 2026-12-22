@@ -9,10 +9,12 @@ LOGGER = getLogger(__package__)
 # Recorded history replayed at startup, so the detector does not start blind
 WARMUP = timedelta(hours=3)
 
+CONF_AREA = "area"
 CONF_TEMPERATURE = "temperature"
 CONF_HUMIDITY = "humidity"
 CONF_CO2 = "co2"
 CONF_FAST_HUMIDITY = "fast_humidity"
+CONF_MORE = "more"
 CONF_OUTDOOR = "outdoor"
 CONF_OPENING = "opening"
 CONF_PROFILE = "profile"

@@ -12,9 +12,13 @@ from homeassistant.config_entries import (
     ConfigFlowResult,
 )
 from homeassistant.const import CONF_NAME, DEGREE, PERCENTAGE, Platform, UnitOfPower
+from homeassistant.core import callback
+from homeassistant.data_entry_flow import section
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import selector
 
 from .const import (
+    CONF_AREA,
     CONF_AZIMUTH_MAX,
     CONF_AZIMUTH_MIN,
     CONF_CO2,
@@ -22,6 +26,7 @@ from .const import (
     CONF_HEAT_POWER,
     CONF_HEATING,
     CONF_HUMIDITY,
+    CONF_MORE,
     CONF_OPENING,
     CONF_OUTDOOR,
     CONF_PROFILE,
@@ -42,6 +47,7 @@ from .engine import (
     HEATING_THERMOSTAT,
     PROFILES,
 )
+from .suggest import async_suggest
 
 
 def _sensor(
@@ -56,7 +62,11 @@ def _sensor(
 
 def _select(key: str, options: list[str]) -> selector.SelectSelector:
     return selector.SelectSelector(
-        selector.SelectSelectorConfig(options=options, translation_key=key)
+        selector.SelectSelectorConfig(
+            options=options,
+            translation_key=key,
+            mode=selector.SelectSelectorMode.LIST,
+        )
     )
 
 
@@ -75,7 +85,9 @@ _CLIMATE = selector.EntitySelector(
     selector.EntitySelectorConfig(domain=Platform.CLIMATE)
 )
 
-ROOM_SCHEMA = vol.Schema(
+AREA_SCHEMA = vol.Schema({vol.Optional(CONF_AREA): selector.AreaSelector()})
+
+SENSORS_SCHEMA = vol.Schema(
     {
         vol.Required(CONF_NAME): selector.TextSelector(),
         vol.Required(CONF_TEMPERATURE): _sensor(SensorDeviceClass.TEMPERATURE),
@@ -84,7 +96,17 @@ ROOM_SCHEMA = vol.Schema(
             SensorDeviceClass.TEMPERATURE, multiple=True
         ),
         vol.Optional(CONF_CO2): _sensor(SensorDeviceClass.CO2),
-        vol.Optional(CONF_FAST_HUMIDITY): _sensor(SensorDeviceClass.HUMIDITY),
+        vol.Required(CONF_MORE): section(
+            vol.Schema(
+                {vol.Optional(CONF_FAST_HUMIDITY): _sensor(SensorDeviceClass.HUMIDITY)}
+            ),
+            {"collapsed": True},
+        ),
+    }
+)
+
+DETECTION_SCHEMA = vol.Schema(
+    {
         vol.Required(CONF_OPENING, default=OPENING_WINDOW): _select(
             CONF_OPENING, [OPENING_WINDOW, OPENING_DOOR]
         ),
@@ -98,7 +120,7 @@ ROOM_SCHEMA = vol.Schema(
     }
 )
 
-# Second step, depending on how the room is heated
+# Last step, depending on how the room is heated
 HEATING_SCHEMAS = {
     HEATING_THERMOSTAT: vol.Schema({vol.Required(CONF_THERMOSTAT): _CLIMATE}),
     HEATING_INFERRED: vol.Schema(
@@ -134,47 +156,96 @@ class ClimsenseConfigFlow(ConfigFlow, domain=DOMAIN):
     def __init__(self) -> None:
         """Initialize the flow."""
         self._data: dict[str, Any] = {}
+        self._suggested: dict[str, Any] = {}
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask for the room and its sensors."""
-        return await self._async_step_room("user", user_input)
+        """Ask for the area, to suggest its sensors."""
+        areas = ar.async_get(self.hass)
+        if user_input is None:
+            # Rooms usually share the outdoor sensors
+            if entries := self._async_current_entries():
+                self._suggested[CONF_OUTDOOR] = entries[-1].data[CONF_OUTDOOR]
+            if areas.areas:
+                return self.async_show_form(step_id="user", data_schema=AREA_SCHEMA)
+        elif area := areas.async_get_area(user_input.get(CONF_AREA, "")):
+            self._data[CONF_AREA] = area.id
+            self._suggested |= async_suggest(self.hass, area.id)
+            self._suggested[CONF_NAME] = area.name
+            if CONF_THERMOSTAT in self._suggested:
+                self._suggested[CONF_HEATING] = HEATING_THERMOSTAT
+        return await self.async_step_sensors()
 
     async def async_step_reconfigure(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        """Ask for changed sensors of an existing room."""
-        return await self._async_step_room("reconfigure", user_input)
+        """Change an existing room, starting from its current settings."""
+        entry = self._get_reconfigure_entry()
+        self._suggested = {CONF_NAME: entry.title, **entry.data}
+        if CONF_AREA in entry.data:
+            self._data[CONF_AREA] = entry.data[CONF_AREA]
+        return await self.async_step_sensors()
 
-    async def _async_step_room(
-        self, step_id: str, user_input: dict[str, Any] | None
+    async def async_step_sensors(
+        self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        if user_input is None:
-            return self._show_form(step_id, ROOM_SCHEMA)
-        self._data = user_input
+        """Ask for the sensors of the room."""
+        errors = {}
+        if user_input is not None:
+            values = {**user_input, **user_input[CONF_MORE]}
+            del values[CONF_MORE]
+            if not (errors := self._sensor_errors(values)):
+                self._data |= values
+                return self._show_form("detection", DETECTION_SCHEMA)
+            self._suggested |= values
+        return self._show_form("sensors", SENSORS_SCHEMA, errors)
+
+    @callback
+    def _sensor_errors(self, values: dict[str, Any]) -> dict[str, str]:
+        if not values[CONF_OUTDOOR]:
+            return {CONF_OUTDOOR: "outdoor_missing"}
+        if values[CONF_TEMPERATURE] in values[CONF_OUTDOOR]:
+            return {CONF_OUTDOOR: "outdoor_is_room"}
+        if values.get(CONF_FAST_HUMIDITY) == values[CONF_HUMIDITY]:
+            return {"base": "fast_humidity_same"}
+        current = self.context.get("entry_id")
+        if any(
+            entry.data[CONF_TEMPERATURE] == values[CONF_TEMPERATURE]
+            for entry in self._async_current_entries()
+            if entry.entry_id != current
+        ):
+            return {CONF_TEMPERATURE: "already_used"}
+        return {}
+
+    async def async_step_detection(
+        self, user_input: dict[str, Any]
+    ) -> ConfigFlowResult:
+        """Ask what to detect and how."""
+        self._data |= user_input
         if (heating := user_input[CONF_HEATING]) in HEATING_SCHEMAS:
             return self._show_form(heating, HEATING_SCHEMAS[heating])
         return self._finish()
 
-    async def _async_step_heating(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        self._data |= user_input or {}
+    async def _async_step_heating(self, user_input: dict[str, Any]) -> ConfigFlowResult:
+        self._data |= user_input
         return self._finish()
 
-    # The step IDs shown by _show_form
+    # The step IDs shown by async_step_detection
     async_step_thermostat = _async_step_heating
     async_step_inferred = _async_step_heating
     async_step_passive = _async_step_heating
 
-    def _show_form(self, step_id: str, schema: vol.Schema) -> ConfigFlowResult:
-        if self.source == SOURCE_RECONFIGURE:
-            entry = self._get_reconfigure_entry()
-            schema = self.add_suggested_values_to_schema(
-                schema, {CONF_NAME: entry.title, **entry.data}
-            )
-        return self.async_show_form(step_id=step_id, data_schema=schema)
+    def _show_form(
+        self, step_id: str, schema: vol.Schema, errors: dict[str, str] | None = None
+    ) -> ConfigFlowResult:
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(
+                schema, {**self._suggested, CONF_MORE: self._suggested}
+            ),
+            errors=errors,
+        )
 
     def _finish(self) -> ConfigFlowResult:
         title = self._data.pop(CONF_NAME)
