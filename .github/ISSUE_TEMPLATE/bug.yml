@@ -1,0 +1,20 @@
+name: Bug report
+description: Something does not work, or a window is not detected correctly
+labels: [bug]
+body:
+  - type: textarea
+    attributes:
+      label: What happened?
+      description: For wrong detections, add the time and what really happened in the room.
+    validations:
+      required: true
+  - type: input
+    attributes:
+      label: Versions
+      description: Of Home Assistant and Climate Sense.
+    validations:
+      required: true
+  - type: textarea
+    attributes:
+      label: Diagnostics
+      description: Open the integration, open the menu of the room and choose Download diagnostics. Drag the file here. It lists your entity IDs, but not your location.

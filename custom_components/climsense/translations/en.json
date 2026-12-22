@@ -2,44 +2,45 @@
   "config": {
     "step": {
       "user": {
-        "title": "Add a room",
-        "description": "Each room becomes a device.",
+        "title": "Which room?",
+        "description": "Choose the area of the room, and its sensors are filled in for you. You can also leave this empty and choose them yourself.",
         "data": {
-          "name": "Room name",
-          "temperature": "Temperature sensor",
-          "humidity": "Humidity sensor",
-          "outdoor": "Outdoor temperature sensors",
-          "co2": "CO2 sensor",
-          "fast_humidity": "Fast humidity sensor",
-          "opening": "Opening",
-          "profile": "Detection profile",
-          "heating": "Heating"
-        },
-        "data_description": {
-          "humidity": "Should measure at the same spot as the temperature sensor.",
-          "outdoor": "Used in the given order. The next one is only used when the previous ones are unavailable.",
-          "co2": "Lets a drop in CO2 confirm fresh air.",
-          "fast_humidity": "A second humidity sensor near the window, if it reacts faster. It does not have to be accurate, as only changes are used."
+          "area": "Area"
         }
       },
-      "reconfigure": {
-        "title": "Change the room",
+      "sensors": {
+        "title": "Sensors",
+        "description": "Choose the sensors of this room. You need temperature and humidity inside, and temperature outside.",
         "data": {
           "name": "Room name",
           "temperature": "Temperature sensor",
           "humidity": "Humidity sensor",
           "outdoor": "Outdoor temperature sensors",
-          "co2": "CO2 sensor",
-          "fast_humidity": "Fast humidity sensor",
-          "opening": "Opening",
-          "profile": "Detection profile",
-          "heating": "Heating"
+          "co2": "CO2 sensor (optional)"
         },
         "data_description": {
           "humidity": "Should measure at the same spot as the temperature sensor.",
-          "outdoor": "Used in the given order. The next one is only used when the previous ones are unavailable.",
-          "co2": "Lets a drop in CO2 confirm fresh air.",
-          "fast_humidity": "A second humidity sensor near the window, if it reacts faster. It does not have to be accurate, as only changes are used."
+          "outdoor": "The first one that works is used. The others are a backup.",
+          "co2": "Fresh air lowers CO2 quickly, so an open window is noticed sooner."
+        },
+        "sections": {
+          "more": {
+            "name": "More sensors",
+            "data": {
+              "fast_humidity": "Second humidity sensor"
+            },
+            "data_description": {
+              "fast_humidity": "One near the window that reacts faster. It does not have to be accurate, as only changes are used."
+            }
+          }
+        }
+      },
+      "detection": {
+        "title": "What to detect",
+        "data": {
+          "opening": "What can be opened?",
+          "profile": "What kind of sensor or room is it?",
+          "heating": "How is the room heated?"
         }
       },
       "thermostat": {
@@ -53,19 +54,19 @@
       },
       "inferred": {
         "title": "Heating without a thermostat",
-        "description": "Heating is inferred from the room warming up. Both fields are optional and make it more reliable.",
+        "description": "Heating is worked out from the room warming up. Both fields are optional and make it more reliable.",
         "data": {
           "heat_power": "Heat source power",
           "thermostat": "Thermostat of another zone"
         },
         "data_description": {
           "heat_power": "Power sensor of the heat pump or boiler.",
-          "thermostat": "While this zone heats, the power of the heat source is not attributed to this room."
+          "thermostat": "While this zone heats, the heat source is not counted as heating this room."
         }
       },
       "passive": {
         "title": "Sun",
-        "description": "Warming counts as sun when either sensor reaches its threshold and the sun is in the given direction. Any other warming comes from the house.",
+        "description": "When the room warms up while the sun shines on it, that counts as sun. Any other warming comes from the house.",
         "data": {
           "sun_power": "Solar power sensor",
           "sun_power_min": "Sunny from",
@@ -82,6 +83,12 @@
     },
     "abort": {
       "reconfigure_successful": "The room was updated."
+    },
+    "error": {
+      "outdoor_missing": "Choose at least one outdoor sensor.",
+      "outdoor_is_room": "The temperature sensor of the room cannot be the outdoor sensor too.",
+      "fast_humidity_same": "The second humidity sensor has to be a different one.",
+      "already_used": "Another room already uses this sensor."
     }
   },
   "entity": {
@@ -117,16 +124,16 @@
     },
     "profile": {
       "options": {
-        "standard": "Standard, for a wall thermostat or slow sensor",
-        "sensitive": "Sensitive, for a quick and precise sensor",
-        "buffer": "Buffer room, for unheated or glazed rooms"
+        "standard": "Standard: a wall thermostat or another slow sensor",
+        "sensitive": "Sensitive: a quick and precise sensor",
+        "buffer": "Buffer room: not heated, or with a lot of glass"
       }
     },
     "heating": {
       "options": {
-        "none": "Not tracked",
-        "thermostat": "Has a thermostat",
-        "inferred": "Heated without a thermostat",
+        "none": "Do not track heating",
+        "thermostat": "With a thermostat",
+        "inferred": "Without a thermostat in Home Assistant",
         "passive": "Not heated, show what warms it"
       }
     }

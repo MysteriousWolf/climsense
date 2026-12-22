@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1010 256">
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#1e88c9"/>
+  <g fill="none" stroke="#fff" stroke-width="12" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M52 52h104v152H52z"/>
+    <path d="M52 52l54 26v152l-54-26z" fill="#8fd0f5"/>
+  </g>
+  <path d="M176 78a18 18 0 0 1 36 0v78a32 32 0 1 1-36 0z" fill="#fff"/>
+  <path d="M188 112h12v52a19 19 0 1 1-12 0z" fill="#ff8a3d"/>
+  <text x="292" y="162" font-family="DejaVu Sans" font-weight="bold" font-size="92" letter-spacing="-3" fill="#f2f5f7">Climate Sense</text>
+</svg>

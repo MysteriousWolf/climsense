@@ -4,11 +4,12 @@ from __future__ import annotations
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import State, callback
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.restore_state import RestoreEntity
 
-from .const import DOMAIN
+from .const import CONF_AREA, DOMAIN
 from .engine import Result
 from .room import ClimsenseConfigEntry
 
@@ -24,12 +25,16 @@ class ClimsenseEntity(RestoreEntity):
         """Initialize the entity."""
         self._room = entry.runtime_data
         self._attr_unique_id = f"{entry.entry_id}_{key}"
+        area = ar.async_get(self._room.hass).async_get_area(
+            entry.data.get(CONF_AREA, "")
+        )
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, entry.entry_id)},
             name=entry.title,
             manufacturer="Climate Sense",
             model="Room",
             entry_type=DeviceEntryType.SERVICE,
+            suggested_area=area.name if area else None,
         )
 
     async def async_added_to_hass(self) -> None:

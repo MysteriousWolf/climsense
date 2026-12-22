@@ -8,8 +8,10 @@ from homeassistant.config_entries import (
     SOURCE_USER,
     ConfigEntryState,
 )
+from homeassistant.const import EntityCategory
 from homeassistant.core import State
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 from homeassistant.util import dt as dt_util
@@ -72,30 +74,60 @@ async def tick(hass, freezer):
     await hass.async_block_till_done()
 
 
+SENSORS = {key: ROOM[key] for key in ("temperature", "humidity", "outdoor")}
+DETECTION = {key: ROOM[key] for key in ("opening", "profile", "heating")}
+
+
+async def run_flow(hass, context, *steps):
+    flow = hass.config_entries.flow
+    result = await flow.async_init(DOMAIN, context=context)
+    for step in steps:
+        result = await flow.async_configure(result["flow_id"], step)
+    await hass.async_block_till_done(wait_background_tasks=True)
+    return result
+
+
+def suggested(result):
+    return {
+        str(key): key.description["suggested_value"]
+        for key in result["data_schema"].schema
+        if key.description and "suggested_value" in key.description
+    }
+
+
 async def test_flow_and_reconfigure(hass):
     set_states(hass)
-    flow = hass.config_entries.flow
-    result = await flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    result = await flow.async_configure(
-        result["flow_id"], ROOM | {"name": "Porch", "heating": "passive"}
+    user = {"source": SOURCE_USER}
+    result = await run_flow(
+        hass,
+        user,
+        SENSORS | {"name": "Porch", "more": {"fast_humidity": "sensor.h2"}},
+        DETECTION | {"heating": "passive"},
     )
     assert result["step_id"] == "passive"
-    result = await flow.async_configure(result["flow_id"], PASSIVE)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], PASSIVE)
     assert result["type"] is FlowResultType.CREATE_ENTRY
     assert result["title"] == "Porch"
-    assert result["data"] == ROOM | {"heating": "passive"} | PASSIVE
+    expected = ROOM | {"heating": "passive", "fast_humidity": "sensor.h2"} | PASSIVE
+    assert result["data"] == expected
     await hass.async_block_till_done(wait_background_tasks=True)
     assert hass.states.get("sensor.porch_warming").state == "idle"
 
     entry = result["result"]
-    result = await flow.async_init(
-        DOMAIN, context={"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
-    )
-    result = await flow.async_configure(
-        result["flow_id"], ROOM | {"name": "Hall", "opening": "door"}
+    context = {"source": SOURCE_RECONFIGURE, "entry_id": entry.entry_id}
+    result = await run_flow(hass, context)
+    assert suggested(result)["name"] == "Porch"
+    more = suggested_section(result, "more")
+    assert more == {"fast_humidity": "sensor.h2"}
+    hass.config_entries.flow.async_abort(result["flow_id"])
+
+    result = await run_flow(
+        hass,
+        context,
+        SENSORS | {"name": "Hall", "more": {}},
+        DETECTION | {"opening": "door"},
     )
     assert result["reason"] == "reconfigure_successful"
-    await hass.async_block_till_done(wait_background_tasks=True)
     assert entry.title == "Hall"
     assert entry.data == ROOM | {"opening": "door"}
     # The warming sensor went away together with its setting
@@ -104,6 +136,124 @@ async def test_flow_and_reconfigure(hass):
         for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)
     }
     assert unique_ids == {f"{entry.entry_id}_opening", f"{entry.entry_id}_trend"}
+
+    # A new room starts with the outdoor sensors of the previous one
+    assert suggested(await run_flow(hass, user)) == {"outdoor": ["sensor.out"]}
+
+
+def suggested_section(result, name):
+    return suggested({"data_schema": result["data_schema"].schema[name].schema})
+
+
+async def test_flow_suggests_sensors_of_area(hass):
+    area = ar.async_get(hass).async_create("Bedroom")
+    other = MockConfigEntry(domain="other")
+    other.add_to_hass(hass)
+    entities = er.async_get(hass)
+
+    def add(device, domain, name, device_class=None, **kwargs):
+        device = dr.async_get(hass).async_get_or_create(
+            config_entry_id=other.entry_id, identifiers={("other", device)}
+        )
+        dr.async_get(hass).async_update_device(device.id, area_id=area.id)
+        entities.async_get_or_create(
+            domain,
+            "other",
+            name,
+            suggested_object_id=name,
+            device_id=device.id,
+            original_device_class=device_class,
+            **kwargs,
+        )
+
+    add("plug", "sensor", "a_plug_temperature", "temperature")
+    add(
+        "plug",
+        "sensor",
+        "a_chip",
+        "humidity",
+        entity_category=EntityCategory.DIAGNOSTIC,
+    )
+    add("air", "sensor", "air_temperature", "temperature")
+    add("air", "sensor", "air_humidity", "humidity")
+    add("air", "sensor", "air_co2", "carbon_dioxide")
+    add("trv", "climate", "radiator")
+
+    context = {"source": SOURCE_USER}
+    result = await run_flow(hass, context)
+    assert result["step_id"] == "user"
+    result = await run_flow(hass, context, {"area": area.id})
+    assert suggested(result) == {
+        "name": "Bedroom",
+        "temperature": "sensor.air_temperature",
+        "humidity": "sensor.air_humidity",
+        "co2": "sensor.air_co2",
+    }
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], SENSORS | {"name": "Bedroom", "more": {}}
+    )
+    assert suggested(result) == {"heating": "thermostat"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], DETECTION | {"heating": "thermostat"}
+    )
+    assert suggested(result) == {"thermostat": "climate.radiator"}
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"thermostat": "climate.radiator"}
+    )
+    await hass.async_block_till_done(wait_background_tasks=True)
+    entry = result["result"]
+    (device,) = dr.async_entries_for_config_entry(dr.async_get(hass), entry.entry_id)
+    assert device.area_id == area.id
+
+
+@pytest.mark.parametrize(
+    ("change", "more", "errors"),
+    [
+        ({"outdoor": []}, {}, {"outdoor": "outdoor_missing"}),
+        ({"outdoor": ["sensor.t2"]}, {}, {"outdoor": "outdoor_is_room"}),
+        ({}, {"fast_humidity": "sensor.h"}, {"base": "fast_humidity_same"}),
+        ({"temperature": "sensor.t"}, {}, {"temperature": "already_used"}),
+    ],
+)
+async def test_flow_errors(hass, change, more, errors):
+    set_states(hass)
+    await setup(hass, ROOM)
+    sensors = SENSORS | {"temperature": "sensor.t2", "name": "Room"} | change
+    result = await run_flow(hass, {"source": SOURCE_USER}, sensors | {"more": more})
+    assert result["step_id"] == "sensors"
+    assert result["errors"] == errors
+
+
+async def test_card(hass, hass_ws_client, hass_client_no_auth):
+    set_states(hass)
+    entry = await setup(hass, ROOM | {"co2": "sensor.c"})
+    second = await setup(hass, THERMOSTAT | {"temperature": "sensor.t2"}, "Attic")
+
+    client = await hass_ws_client(hass)
+    await client.send_json_auto_id({"type": "climsense/rooms"})
+    attic, living_room = (await client.receive_json())["result"]
+    assert attic["name"] == "Attic"
+    assert attic["entities"] == {
+        "opening": "binary_sensor.attic_window",
+        "heating": "binary_sensor.attic_heating",
+    }
+    assert living_room["entities"] == {"opening": "binary_sensor.living_room_window"}
+    assert living_room["sensors"] == {
+        "temperature": "sensor.t",
+        "humidity": "sensor.h",
+        "co2": "sensor.c",
+    }
+
+    urls = hass.data["frontend_extra_module_url"].urls
+    (url,) = (url for url in urls if "climsense" in url)
+    response = await (await hass_client_no_auth()).get(url)
+    assert response.status == 200
+    assert "climsense-card" in await response.text()
+    # The card stays until the last room is gone
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    assert url in hass.data["frontend_extra_module_url"].urls
+    assert await hass.config_entries.async_unload(second.entry_id)
+    assert url not in hass.data["frontend_extra_module_url"].urls
 
 
 async def test_device_and_entities(hass):
