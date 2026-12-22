@@ -1,8 +1,20 @@
 {
   "entity": {
+    "binary_sensor": {
+      "heating": {
+        "default": "mdi:radiator-off",
+        "state": {
+          "on": "mdi:radiator"
+        }
+      }
+    },
     "sensor": {
       "warming": {
-        "default": "mdi:sun-thermometer-outline"
+        "default": "mdi:sun-thermometer-outline",
+        "state": {
+          "house": "mdi:home-thermometer-outline",
+          "sun": "mdi:white-balance-sunny"
+        }
       },
       "trend": {
         "default": "mdi:trending-up"

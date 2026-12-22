@@ -9,7 +9,9 @@ import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.components.frontend import add_extra_js_url, remove_extra_js_url
 from homeassistant.components.http import StaticPathConfig
+from homeassistant.components.sensor import SensorDeviceClass
 from homeassistant.config_entries import ConfigEntryState
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
@@ -19,6 +21,19 @@ from .const import CONF_CO2, CONF_HUMIDITY, CONF_TEMPERATURE, DOMAIN
 from .room import ClimsenseConfigEntry
 
 STATIC_URL = f"/{DOMAIN}"
+
+# Shown in this order, between CO2 and the overall rating
+_AIR_CLASSES = (
+    SensorDeviceClass.PM25,
+    SensorDeviceClass.PM10,
+    SensorDeviceClass.PM1,
+    SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS,
+    SensorDeviceClass.VOLATILE_ORGANIC_COMPOUNDS_PARTS,
+    SensorDeviceClass.NITROGEN_DIOXIDE,
+    SensorDeviceClass.OZONE,
+    SensorDeviceClass.RADON,
+    SensorDeviceClass.AQI,
+)
 
 
 async def async_register(hass: HomeAssistant) -> None:
@@ -47,6 +62,36 @@ async def async_remove_card(hass: HomeAssistant, entry: ClimsenseConfigEntry) ->
         for other in hass.config_entries.async_entries(DOMAIN)
     ):
         remove_extra_js_url(hass, await _async_card_url(hass))
+
+
+@callback
+def _async_air_sensors(
+    entities: er.EntityRegistry, entry: ClimsenseConfigEntry
+) -> dict[str, str]:
+    """Return the air quality sensors on the devices that measure the room."""
+    found: dict[str, str] = {}
+    for key in (CONF_TEMPERATURE, CONF_HUMIDITY, CONF_CO2):
+        source = entities.async_get(entry.data.get(key, ""))
+        if source is None or source.device_id is None:
+            continue
+        for entity in er.async_entries_for_device(entities, source.device_id):
+            if (
+                entity.domain != Platform.SENSOR
+                or entity.hidden
+                or entity.entity_category
+            ):
+                continue
+            kind = entity.device_class or entity.original_device_class
+            if kind in _AIR_CLASSES:
+                found.setdefault(kind, entity.entity_id)
+            elif {"good", "poor"} <= set(
+                (entity.capabilities or {}).get("options", ())
+            ):
+                found.setdefault("rating", entity.entity_id)
+    if entry.data.get(CONF_CO2):
+        found[CONF_CO2] = entry.data[CONF_CO2]
+    order = (CONF_CO2, *_AIR_CLASSES, "rating")
+    return {key: found[key] for key in order if key in found}
 
 
 @callback
@@ -81,10 +126,9 @@ def websocket_rooms(
                     if not entity.disabled
                 },
                 "sensors": {
-                    key: entry.data[key]
-                    for key in (CONF_TEMPERATURE, CONF_HUMIDITY, CONF_CO2)
-                    if entry.data.get(key)
+                    key: entry.data[key] for key in (CONF_TEMPERATURE, CONF_HUMIDITY)
                 },
+                "air": _async_air_sensors(entities, entry),
             }
         )
     rooms.sort(key=lambda room: room["name"].casefold())

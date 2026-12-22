@@ -15,7 +15,7 @@ Climate Sense tells Home Assistant when a window is open or a room is being heat
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/MysteriousWolf/climsense/main/resources/card-dark.png">
-  <img src="https://raw.githubusercontent.com/MysteriousWolf/climsense/main/resources/card-light.png" alt="The dashboard card with three rooms: their temperature, humidity and CO2, and when each was open or heated" width="460">
+  <img src="https://raw.githubusercontent.com/MysteriousWolf/climsense/main/resources/card-light.png" alt="The dashboard card with three rooms: their temperature, humidity and air quality, and when each was open or heated" width="460">
 </picture>
 
 You can use it to:
@@ -103,20 +103,54 @@ Every room becomes a device with these entities:
 
 The card comes with the integration, there is nothing else to install. Edit your dashboard, add a card and search for **Climate Sense**. If it is not there, reload the page.
 
-It shows all your rooms, with a bar for the window and one for the heating. Point at a bar to see the times. Select anything to see more about it.
+It shows all your rooms. The icon of a room turns blue while its window is open, orange while the room is heated and yellow while the sun warms it. Below it is a bar of the past hours. It uses the same colors. Point at it to see the times, swipe or drag it to look further back, and use the mouse wheel or two fingers to zoom. **Reset** below the bars takes you back. Select anything to see more about it, or point at a value for a small plot of the past day.
 
-Everything can be set in the editor. In YAML, these are the options:
+It can also show the outside above the rooms, if you choose a sensor for it in the editor. The bar then shows when it got warmer or colder by at least 0.2 °C an hour.
+
+While a sensor has no value, such as shortly after a restart, the card shows its last one, dimmed.
+
+If the sensor of a room also measures air quality, the card shows that too. It finds CO2, fine dust (PM2.5, PM10 and PM1), VOC, NO2, ozone, radon, and an overall rating if the sensor has one. You don't have to set anything up. The overall rating only appears when the air is bad and no other value explains it. A value that is too high gets a warning:
+
+| Value | High | Very high |
+| --- | --- | --- |
+| CO2 | over 1000 ppm | over 2000 ppm |
+| PM2.5 | over 15 µg/m³ | over 50 µg/m³ |
+| PM10 | over 45 µg/m³ | over 120 µg/m³ |
+| Overall rating | moderate | poor or worse |
+
+The CO2 limits come from the German Environment Agency, and those for fine dust from the European Air Quality Index. The other values are shown without a warning.
+
+You can change everything in the card editor: which rooms to show and in what order, their names and icons, and the colors.
+
+Each room has the icon of its area. If the area has none, it has the one of its window or door. You can also choose another one in the editor.
+
+In YAML, these are the options. All of them are optional:
 
 ```yaml
 type: custom:climsense-card
-title: Rooms       # none by default
-hours: 12          # 1 to 72
-readings: true     # temperature, humidity and CO2
+title: Rooms
+rooms:                    # all rooms by default
+  - device: 0123456789    # device ID of the room
+    name: Kitchen
+    icon: mdi:window-shutter
+    open_icon: mdi:window-shutter-open
+    heating_icon: mdi:heat-wave
+readings: true            # temperature and humidity
+air: true                 # air quality
 timeline: true
-devices: []        # device IDs of the rooms to show, all by default
+hours: 12                 # hours to show, 1 to 72
+history: 48               # hours to look back, up to 168
+outdoor_temperature: sensor.garden_temperature
+outdoor_humidity: sensor.garden_humidity
+outdoor_name: Garden
+outdoor_icon: mdi:tree
+open_color: blue          # a theme color or any CSS color
+heating_color: deep-orange
+sun_color: amber
+cooling_color: teal       # getting colder outside
 ```
 
-To use other colors, set `climsense-open-color`, `climsense-heating-color` and `climsense-sun-color` in your theme.
+A theme can set the colors for all cards with `climsense-open-color`, `climsense-heating-color`, `climsense-sun-color` and `climsense-cooling-color`.
 
 ## Example: pause heating while a window is open
 
