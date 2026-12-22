@@ -103,7 +103,7 @@ Every room becomes a device with these entities:
 
 The card comes with the integration, there is nothing else to install. Edit your dashboard, add a card and search for **Climate Sense**. If it is not there, reload the page.
 
-It shows all your rooms. The icon of a room turns blue while its window is open, orange while the room is heated and yellow while the sun warms it. Below it is a bar of the past hours. It uses the same colors. Point at it to see the times, swipe or drag it to look further back, and use the mouse wheel or two fingers to zoom. Select anything to see more about it, or point at a value for a small plot of the past day.
+It shows all your rooms. The icon of a room turns blue while its window is open, orange while the room is heated and yellow while the sun warms it. Below it is a bar of the past hours. It uses the same colors. Point at it to see the times, swipe or drag it to look further back, and use the mouse wheel or two fingers to zoom. **Reset** below the bars takes you back. Select anything to see more about it, or point at a value for a small plot of the past day.
 
 It can also show the outside above the rooms, if you choose a sensor for it in the editor. The bar then shows when it got warmer or colder by at least 0.2 °C an hour.
 

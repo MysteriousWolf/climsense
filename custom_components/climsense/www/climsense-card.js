@@ -151,9 +151,9 @@ const STYLE = `
   .footer { position: relative; margin-top: 4px; }
   .footer .scroll { margin: 0; border-radius: 0; }
   .reset {
-    position: absolute; inset: -3px 0 -3px auto; padding-inline: 8px 0; border-radius: 0;
-    display: flex; align-items: center; color: var(--secondary-text-color);
-    background: var(--card-background-color, #fff); --mdc-icon-size: 16px;
+    position: absolute; inset: -4px 0 -4px auto; padding-inline: 8px 2px;
+    display: flex; align-items: center; gap: 3px; font-size: 12px; color: var(--primary-color);
+    background: var(--card-background-color, #fff); --mdc-icon-size: 14px;
   }
   .reset[hidden] { display: none; }
   .axis { height: 14px; line-height: 14px; font-size: 11px;
@@ -161,9 +161,11 @@ const STYLE = `
   .axis span { position: absolute; transform: translateX(-50%); white-space: nowrap; }
   .message { color: var(--secondary-text-color); }
   .tip {
-    position: fixed; z-index: 10; pointer-events: none; padding: 4px 8px; border-radius: 6px;
-    font-size: 12px; white-space: nowrap; transform: translate(-50%, -100%);
-    background: var(--primary-text-color); color: var(--card-background-color, #fff);
+    position: fixed; z-index: 10; pointer-events: none; padding: 4px 10px; border-radius: 8px;
+    font-size: 12px; line-height: 16px; white-space: nowrap; transform: translate(-50%, -100%);
+    color: var(--primary-text-color); font-variant-numeric: tabular-nums;
+    background: var(--card-background-color, #fff); border: 1px solid var(--divider-color, #8883);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
   }
   .tip[hidden] { display: none; }
   .popup {
@@ -1051,7 +1053,7 @@ class ClimsenseCard extends HTMLElement {
     // Hide the times that would be cut off
     const width = boxes.at(-1).clientWidth;
     const length = (width * this._config.history) / this._hours;
-    const end = width - (reset.hidden ? 0 : 24);
+    const end = width - reset.offsetWidth;
     for (const label of this._card.querySelectorAll(".axis span")) {
       const x = label.dataset.position * length - (length - width - back);
       label.style.visibility = x < 17 || x > end - 17 ? "hidden" : "";
@@ -1061,8 +1063,9 @@ class ClimsenseCard extends HTMLElement {
   _footer() {
     const reset = el(
       "button",
-      { type: "button", className: "reset", hidden: true, title: "Back to now", "aria-label": "Back to now" },
-      icon("mdi:page-last"),
+      { type: "button", className: "reset", hidden: true, "aria-label": "Reset the timeline" },
+      icon("mdi:restore"),
+      "Reset",
     );
     reset.addEventListener("click", () => {
       this._reset();
