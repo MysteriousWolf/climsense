@@ -103,7 +103,9 @@ Every room becomes a device with these entities:
 
 The card comes with the integration, there is nothing else to install. Edit your dashboard, add a card and search for **Climate Sense**. If it is not there, reload the page.
 
-It shows all your rooms. The icon of a room turns blue while its window is open, orange while the room is heated and yellow while the sun warms it. Below it is a bar of the past hours. It uses the same colors. Point at it to see the times, and swipe or drag it to look further back. Select anything to see more about it, or point at a value for a small plot of the past day.
+It shows all your rooms. The icon of a room turns blue while its window is open, orange while the room is heated and yellow while the sun warms it. Below it is a bar of the past hours. It uses the same colors. Point at it to see the times, swipe or drag it to look further back, and use the mouse wheel or two fingers to zoom. Select anything to see more about it, or point at a value for a small plot of the past day.
+
+It can also show the outside above the rooms, if you choose a sensor for it in the editor. The bar then shows when it got warmer or colder by at least 0.2 °C an hour.
 
 While a sensor has no value, such as shortly after a restart, the card shows its last one, dimmed.
 
@@ -137,13 +139,18 @@ readings: true            # temperature and humidity
 air: true                 # air quality
 timeline: true
 hours: 12                 # hours to show, 1 to 72
-history: 48               # hours to scroll back, up to 168
+history: 48               # hours to look back, up to 168
+outdoor_temperature: sensor.garden_temperature
+outdoor_humidity: sensor.garden_humidity
+outdoor_name: Garden
+outdoor_icon: mdi:tree
 open_color: blue          # a theme color or any CSS color
 heating_color: deep-orange
 sun_color: amber
+cooling_color: teal       # getting colder outside
 ```
 
-A theme can set the colors for all cards with `climsense-open-color`, `climsense-heating-color` and `climsense-sun-color`.
+A theme can set the colors for all cards with `climsense-open-color`, `climsense-heating-color`, `climsense-sun-color` and `climsense-cooling-color`.
 
 ## Example: pause heating while a window is open
 
