@@ -297,10 +297,10 @@ async def test_card_finds_air_quality_sensors(hass, hass_ws_client):
     await client.send_json_auto_id({"type": "climsense/rooms"})
     (room,) = (await client.receive_json())["result"]
     assert list(room["air"].items()) == [
-        ("rating", "sensor.rating"),
         ("co2", "sensor.c"),
         ("pm25", "sensor.pm25"),
         ("pm10", "sensor.pm10"),
+        ("rating", "sensor.rating"),
     ]
 
 

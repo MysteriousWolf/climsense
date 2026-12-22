@@ -79,20 +79,14 @@ const STYLE = `
     .readings { flex-direction: column-reverse; align-items: flex-end; gap: 0; line-height: 16px; }
     .readings .temperature { line-height: 20px; }
   }
-  .air { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
-  .chip {
-    display: inline-flex; align-items: center; gap: 5px; position: relative; overflow: hidden;
-    padding: 0 9px; height: 24px; border-radius: 12px; font-size: 12px; white-space: nowrap;
-    color: var(--secondary-text-color); font-variant-numeric: tabular-nums;
+  .air {
+    display: flex; flex-wrap: wrap; gap: 0 14px; margin: 2px 0 4px 48px;
+    font-size: 12px; line-height: 18px; color: var(--secondary-text-color);
+    font-variant-numeric: tabular-nums;
   }
-  .chip::before { content: ""; position: absolute; inset: 0; background: var(--primary-text-color); opacity: 0.06; }
-  .chip.high::before { background: var(--high); opacity: 0.2; }
-  .chip.bad::before { background: var(--bad); opacity: 0.2; }
-  .chip > * { position: relative; }
-  .chip.high, .chip.bad { color: var(--primary-text-color); }
-  .chip b { font-weight: 500; color: var(--primary-text-color); }
-  .chip ha-icon { --mdc-icon-size: 14px; }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--success-color, #43a047); }
+  .air button { white-space: nowrap; }
+  .air b { font-weight: 500; color: var(--primary-text-color); }
+  .air ha-icon { --mdc-icon-size: 14px; vertical-align: middle; margin-top: -2px; }
   .high { color: var(--high); }
   .bad { color: var(--bad); }
   .lane { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 0; }
@@ -407,28 +401,22 @@ class ClimsenseCard extends HTMLElement {
       { className: "room" },
       el("div", { className: "head" }, head, readings),
       air.length
-        ? el("div", { className: "air" }, ...air.map(([kind, id]) => this._chip(kind, id, airLevel(kind, states[id].state))))
+        ? el("div", { className: "air" }, ...air.map(([kind, id]) => this._air(kind, id, airLevel(kind, states[id].state))))
         : null,
       ...(this._config.timeline ? this._lanes(room).map((id) => this._lane(room, id)) : []),
     );
   }
 
-  _chip(kind, entityId, level) {
+  _air(kind, entityId, level) {
     const value = this._hass.formatEntityState(this._hass.states[entityId]);
-    // Without known limits there is nothing to say about a value
-    const rated = kind === "rating" || kind in AIR_LIMITS;
-    const mark = level
-      ? Object.assign(icon("mdi:alert"), { className: level })
-      : rated && el("span", { className: "dot" });
+    const label = AIR_LABELS[kind];
+    const mark = level && Object.assign(icon("mdi:alert"), { className: level });
     return this._button(
       entityId,
       "air",
-      {
-        className: `chip ${level ?? ""}`,
-        "aria-label": `${AIR_LABELS[kind]}: ${value}${level ? " (warning)" : ""}`,
-      },
-      mark || null,
-      el("span", {}, kind === "rating" ? "Air" : AIR_LABELS[kind]),
+      { "aria-label": `${label}: ${value}${level ? " (warning)" : ""}` },
+      ...(mark ? [mark, " "] : []),
+      `${label} `,
       el("b", {}, value),
     );
   }

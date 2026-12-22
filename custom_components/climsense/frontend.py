@@ -22,7 +22,7 @@ from .room import ClimsenseConfigEntry
 
 STATIC_URL = f"/{DOMAIN}"
 
-# Shown in this order, after the overall rating and CO2
+# Shown in this order, between CO2 and the overall rating
 _AIR_CLASSES = (
     SensorDeviceClass.PM25,
     SensorDeviceClass.PM10,
@@ -90,7 +90,7 @@ def _async_air_sensors(
                 found.setdefault("rating", entity.entity_id)
     if entry.data.get(CONF_CO2):
         found[CONF_CO2] = entry.data[CONF_CO2]
-    order = ("rating", CONF_CO2, *_AIR_CLASSES)
+    order = (CONF_CO2, *_AIR_CLASSES, "rating")
     return {key: found[key] for key in order if key in found}
 
 
