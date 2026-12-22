@@ -49,9 +49,10 @@ const STYLE = `
     color: var(--secondary-text-color); font-variant-numeric: tabular-nums; }
   .readings .temperature { font-size: 18px; color: var(--primary-text-color); }
   @container (max-width: 400px) {
-    .readings { display: grid; grid-auto-flow: column; justify-content: end; justify-items: end; gap: 0 8px; line-height: 16px; }
+    .readings { display: grid; grid-template-columns: auto auto; justify-content: end; justify-items: end; gap: 0 8px; line-height: 16px; }
     .readings .temperature { grid-row: 1; grid-column: 1 / -1; line-height: 20px; }
-    .readings :not(.temperature) { grid-row: 2; }
+    .readings .co2 { grid-row: 2; grid-column: 1; }
+    .readings .humidity { grid-row: 2; grid-column: 2; }
   }
   .lane { display: flex; align-items: center; gap: 8px; width: 100%; padding: 3px 0; }
   .room .lane:first-of-type { margin-top: 6px; }
